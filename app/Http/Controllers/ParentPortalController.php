@@ -15,6 +15,7 @@ class ParentPortalController extends Controller
         return auth()->user()->guardian()->firstOrFail();
     }
 
+    
     public function dashboard()
     {
         $guardian = $this->guardian();
@@ -23,8 +24,25 @@ class ParentPortalController extends Controller
             ->orderBy('first_name')
             ->get();
 
-        return view('parent.dashboard', compact('guardian', 'students'));
+        $totalChildren = $students->count();
+
+        $activeChildren = $students
+            ->where('status', 'active')
+            ->count();
+
+        $inactiveChildren = $students
+            ->where('status', '!=', 'active')
+            ->count();
+
+        return view('parent.dashboard', compact(
+            'guardian',
+            'students',
+            'totalChildren',
+            'activeChildren',
+            'inactiveChildren'
+        ));
     }
+
 
     public function profile()
     {
