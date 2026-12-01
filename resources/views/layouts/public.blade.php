@@ -18,7 +18,7 @@
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
     <div class="container">
         <a class="navbar-brand fw-bold" href="{{ route('public.home') }}">
-            Music School
+            Jazzland Music School
         </a>
 
         <button class="navbar-toggler" type="button"
@@ -93,7 +93,7 @@
 <footer class="bg-dark text-white py-4 mt-5">
     <div class="container text-center">
         <p class="mb-0">
-            &copy; {{ date('Y') }} Music School. All rights reserved.
+            &copy; {{ date('Y') }} Jazzland Music School. All rights reserved.
         </p>
     </div>
 </footer>

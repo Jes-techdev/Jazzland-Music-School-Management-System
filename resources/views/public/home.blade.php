@@ -13,7 +13,8 @@
 
             <p class="lead text-muted">
                 Learn an instrument, develop your musical abilities
-                and enjoy our music programmes for adults and children.
+                and enjoy our music programmes for adults and children alike.
+                Welcome!
             </p>
 
             <a href="#courses" class="btn btn-primary btn-lg">

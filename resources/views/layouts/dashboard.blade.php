@@ -124,7 +124,7 @@
 
     <h4>
         <i class="bi bi-music-note-beamed"></i>
-        <span class="menu-text">Music School</span>
+        <span class="menu-text">Jazzland Music School</span>
     </h4>
 
     {{-- MANAGER NAVIGATION --}}
@@ -249,7 +249,7 @@
 
         <div>
             <h5 class="mb-0">@yield('page-heading', 'Dashboard')</h5>
-            <small class="text-muted">Music School Management System</small>
+            <small class="text-muted">Jazzland Music School Management System</small>
         </div>
 
         <div class="d-flex align-items-center gap-3">
