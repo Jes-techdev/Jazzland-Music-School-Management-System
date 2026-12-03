@@ -7,6 +7,7 @@ use App\Models\ProgrammeEnrolment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Notifications\SystemNotification;
+use App\Models\User;
 
 class ParentProgrammeEnrolmentController extends Controller
 {
@@ -136,6 +137,25 @@ class ParentProgrammeEnrolmentController extends Controller
             url: route('parent.programmes.index', [], false),
             type: 'programme'
         ));
+
+
+        // Notify all managers about the new programme enrolment.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'New Programme Enrolment Request',
+                message: 'A new enrolment request has been submitted for '
+                    . $student->first_name . ' ' . $student->last_name
+                    . ' in ' . $programmeTitle
+                    . '. It is awaiting your approval.',
+                url: route('manager.programmes.index', [], false),
+                type: 'programme'
+            ));
+        }
+
 
         return redirect()->route('parent.programmes.index')
             ->with('success', 'Your enrolment request has been submitted for approval.');

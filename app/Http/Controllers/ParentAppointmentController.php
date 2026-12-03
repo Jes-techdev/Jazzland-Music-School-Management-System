@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 use App\Notifications\SystemNotification;
+use App\Models\User;
 
 class ParentAppointmentController extends Controller
 {
@@ -195,7 +196,27 @@ class ParentAppointmentController extends Controller
                 ' has been submitted successfully and is awaiting manager approval.',
             url: route('parent.appointments.show', $appointment->id),
             type: 'appointment'
-        ));                    
+        ));      
+        
+        
+        // Notify all managers about the new appointment request.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'New Lesson Booking Request',
+                message: 'A new lesson request has been submitted for '
+                    . $student->first_name . ' ' . $student->last_name
+                    . ' for ' . $course->name
+                    . ' on ' . $start->format('d M Y, h:i A')
+                    . '. It is awaiting your approval.',
+                url: route('manager.appointments.index', [], false),
+                type: 'appointment'
+            ));
+        }
+
         
 
         return redirect()->route('parent.appointments.index')

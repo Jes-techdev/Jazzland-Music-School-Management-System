@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 
 class InstructorDashboardController extends Controller
 {
@@ -230,6 +232,27 @@ class InstructorDashboardController extends Controller
                 'notes' => 'Lesson marked as completed by the instructor.',
             ]);
         });
+
+
+        // Notify all managers that the instructor has completed a lesson.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        $instructorName = $instructor->first_name . ' ' . $instructor->last_name;
+        $courseName = $lesson->course->name ?? 'a lesson';
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'Lesson Completed',
+                message: $instructorName . ' has marked '
+                    . $courseName . ' as completed on '
+                    . $lesson->start_at->format('d M Y, h:i A') . '.',
+                url: route('manager.appointments.index', [], false),
+                type: 'appointment'
+            ));
+        }
+
 
         return redirect()
             ->route('instructor.lessons.show', $lesson->id)

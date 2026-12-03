@@ -167,6 +167,26 @@
             <i class="bi bi-inbox"></i> Booking Requests
         </a>
 
+
+        <a href="{{ route('manager.notifications') }}"
+            class="{{ request()->routeIs('manager.notifications*') ? 'active' : '' }}">
+            <i class="bi bi-bell"></i>
+            <span class="menu-text"> Notifications</span>
+
+            @php
+                $unreadNotificationCount = auth()->user()
+                    ->unreadNotifications()
+                    ->count();
+            @endphp
+
+            @if($unreadNotificationCount > 0)
+                <span class="badge bg-danger rounded-pill ms-auto">
+                    {{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}
+                </span>
+            @endif
+        </a>
+
+
     {{-- INSTRUCTOR NAVIGATION --}}
     @elseif(auth()->user()->role->name === 'instructor')
 

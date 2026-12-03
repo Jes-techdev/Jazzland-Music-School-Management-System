@@ -15,6 +15,7 @@ use App\Http\Controllers\ParentPortalController;
 use App\Http\Controllers\ParentProgrammeEnrolmentController;
 use App\Http\Controllers\ParentAppointmentController;
 use App\Http\Controllers\ParentNotificationController;
+use App\Http\Controllers\Manager\ManagerNotificationController;
 
 // Route::get('/', function(){
 //     return view('welcome');
@@ -163,7 +164,18 @@ Route::middleware(['auth', 'role:manager'])
         Route::patch('appointments/{appointment}/status', [AppointmentController::class, 'updateStatus'])
             ->name('appointments.status');
 
-        
+        // Manager Notifications
+        Route::get('/notifications', [ManagerNotificationController::class, 'index'])
+        ->name('notifications');
+
+        Route::get('/notifications/{notificationId}/open', [ManagerNotificationController::class, 'open'])
+        ->name('notifications.open');
+
+        Route::post('/notifications/{notificationId}/read', [ManagerNotificationController::class, 'markAsRead'])
+        ->name('notifications.read');
+
+        Route::post('/notifications/read-all', [ManagerNotificationController::class, 'markAllAsRead'])
+        ->name('notifications.readAll');
 
 });
 
