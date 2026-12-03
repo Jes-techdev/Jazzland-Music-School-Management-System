@@ -14,6 +14,7 @@ use App\Http\Controllers\PublicBookingController;
 use App\Http\Controllers\ParentPortalController;
 use App\Http\Controllers\ParentProgrammeEnrolmentController;
 use App\Http\Controllers\ParentAppointmentController;
+use App\Http\Controllers\ParentNotificationController;
 
 // Route::get('/', function(){
 //     return view('welcome');
@@ -341,6 +342,19 @@ Route::middleware(['auth', 'role:parent'])
 
         Route::put('/profile/password', [ParentPortalController::class, 'updatePassword'])
             ->name('profile.password');
+
+        
+        Route::get('/notifications', [ParentNotificationController::class, 'index'])
+        ->name('notifications');
+        
+        Route::get('/notifications/{notificationId}/open', [ParentNotificationController::class, 'open'])
+            ->name('notifications.open');
+        
+        Route::post('/notifications/{notificationId}/read', [ParentNotificationController::class, 'markAsRead'])
+            ->name('notifications.read');
+        
+        Route::post('/notifications/read-all', [ParentNotificationController::class, 'markAllAsRead'])
+            ->name('notifications.readAll');
 });
 
 

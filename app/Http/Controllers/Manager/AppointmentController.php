@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use App\Notifications\InstructorMessageNotification;
+use App\Notifications\SystemNotification;
 
 class AppointmentController extends Controller
 {
@@ -392,6 +393,7 @@ class AppointmentController extends Controller
         }
 
         $shouldNotify = false;
+        $shouldNotifyParent = false;
         $oldStart = null;
         $oldEnd = null;
         $newlyAssignedInstructorIds = [];
@@ -404,6 +406,7 @@ class AppointmentController extends Controller
             $end,
             $capacity,
             &$shouldNotify,
+            &$shouldNotifyParent,
             &$oldStart,
             &$oldEnd,
             &$newlyAssignedInstructorIds
@@ -548,6 +551,12 @@ class AppointmentController extends Controller
                 || $oldEnd !== $end->format('Y-m-d H:i:s')
             );
 
+            // Notify the parent only if their requested appointment is rescheduled.
+            $shouldNotifyParent = (
+                $shouldNotify
+                && $appointment->requested_by !== null
+            );
+
             $appointment->update([
                 'course_id' => $course->id,
                 'appointment_type' => $data['appointment_type'],
@@ -619,6 +628,33 @@ class AppointmentController extends Controller
                 $newlyAssignedInstructorIds
             );
         }
+
+        // Notify the parent after a parent-requested appointment is rescheduled.
+        if ($shouldNotifyParent) {
+            $appointment->refresh();
+            $appointment->loadMissing(['course', 'requester']);
+
+            $parent = $appointment->requester;
+
+            if ($parent) {
+                $parent->notify(new SystemNotification(
+                    title: 'Lesson Rescheduled',
+                    message: 'Your lesson for '
+                        . $appointment->course->name
+                        . ' has been rescheduled. Previous schedule: '
+                        . Carbon::parse($oldStart)->format('d M Y, h:i A')
+                        . ' to '
+                        . Carbon::parse($oldEnd)->format('h:i A')
+                        . '. New schedule: '
+                        . $appointment->start_at->format('d M Y, h:i A')
+                        . ' to '
+                        . $appointment->end_at->format('h:i A')
+                        . '.',
+                    url: route('parent.appointments.show', $appointment->id, false),
+                    type: 'appointment'
+                ));
+            }
+        }
         
         return redirect()
             ->route('manager.appointments.show', $appointment)
@@ -626,6 +662,7 @@ class AppointmentController extends Controller
 
     }
 
+    
     
     public function cancel(Request $request, Appointment $appointment)
     {
@@ -637,7 +674,13 @@ class AppointmentController extends Controller
             return back()->with('error', 'This appointment cannot be cancelled.');
         }
 
-        DB::transaction(function () use ($appointment, $data) {
+        $shouldNotifyParent = false;
+
+        DB::transaction(function () use (
+            $appointment,
+            $data,
+            &$shouldNotifyParent
+        ) {
             $appointment = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -649,6 +692,14 @@ class AppointmentController extends Controller
             }
 
             $oldStatus = $appointment->status;
+
+            // Notify the parent only when declining a pending parent request.
+            if (
+                $oldStatus === 'pending'
+                && $appointment->requested_by !== null
+            ) {
+                $shouldNotifyParent = true;
+            }
 
             $appointment->update([
                 'status' => 'cancelled',
@@ -680,14 +731,35 @@ class AppointmentController extends Controller
                 . $appointment->cancellation_reason
         );
 
+        // Notify the parent if their pending request was declined.
+        if ($shouldNotifyParent) {
+            $appointment->loadMissing('requester', 'course');
+
+            $parent = $appointment->requester;
+
+            if ($parent) {
+                $parent->notify(new SystemNotification(
+                    title: 'Lesson Request Declined',
+                    message: 'Your lesson request for '
+                        . $appointment->course->name
+                        . ' scheduled for '
+                        . $appointment->start_at->format('d M Y')
+                        . ' at '
+                        . $appointment->start_at->format('h:i A')
+                        . ' could not be approved. Reason: '
+                        . $appointment->cancellation_reason,
+                    url: route('parent.appointments.show', $appointment->id, false),
+                    type: 'appointment'
+                ));
+            }
+        }
+
         return redirect()
             ->route('manager.appointments.show', $appointment)
             ->with('success', 'Appointment cancelled successfully.');
     }
 
 
-        
-    
     public function updateStatus(Request $request, Appointment $appointment)
     {
         $data = $request->validate([
@@ -695,9 +767,14 @@ class AppointmentController extends Controller
         ]);
 
         $shouldNotify = false;
+        $shouldNotifyParent = false;
 
-        $response = DB::transaction(function () use ($data, $appointment, &$shouldNotify) {
-
+        $response = DB::transaction(function () use (
+            $data,
+            $appointment,
+            &$shouldNotify,
+            &$shouldNotifyParent
+        ) {
             $appointment = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -943,6 +1020,15 @@ class AppointmentController extends Controller
                 $shouldNotify = true;
             }
 
+            // Notify the parent only when their pending request is approved.
+            if (
+                $oldStatus === 'pending'
+                && $newStatus === 'confirmed'
+                && $appointment->requested_by !== null
+            ) {
+                $shouldNotifyParent = true;
+            }
+
             $appointment->history()->create([
                 'user_id' => auth()->id(),
                 'action' => 'status_changed',
@@ -968,6 +1054,29 @@ class AppointmentController extends Controller
                     . $appointment->start_at->format('h:i A')
                     . '.'
             );
+        }
+
+        // Notify the parent after the approval transaction succeeds.
+        if ($shouldNotifyParent) {
+            $appointment->refresh();
+            $appointment->loadMissing(['course', 'requester']);
+
+            $parent = $appointment->requester;
+
+            if ($parent) {
+                $parent->notify(new SystemNotification(
+                    title: 'Lesson Request Approved',
+                    message: 'Your lesson request for '
+                        . $appointment->course->name
+                        . ' has been approved. Your lesson is scheduled for '
+                        . $appointment->start_at->format('d M Y')
+                        . ' at '
+                        . $appointment->start_at->format('h:i A')
+                        . '.',
+                    url: route('parent.appointments.show', $appointment->id, false),
+                    type: 'appointment'
+                ));
+            }
         }
         
         return $response;        

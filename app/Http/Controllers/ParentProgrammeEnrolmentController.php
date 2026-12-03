@@ -6,6 +6,7 @@ use App\Models\Programme;
 use App\Models\ProgrammeEnrolment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Notifications\SystemNotification;
 
 class ParentProgrammeEnrolmentController extends Controller
 {
@@ -63,7 +64,11 @@ class ParentProgrammeEnrolmentController extends Controller
             403
         );
 
-        DB::transaction(function () use ($programme, $data) {
+        $student = $guardian->students()
+        ->where('students.id', $data['student_id'])
+        ->firstOrFail();
+
+        $enrolment = DB::transaction(function () use ($programme, $data) {
             $lockedProgramme = Programme::whereKey($programme->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -107,21 +112,10 @@ class ParentProgrammeEnrolmentController extends Controller
                     'notes' => $data['notes'] ?? null,
                 ]);
 
-                return;
+                return $enrolment;
             }
 
-            // $confirmedCount = ProgrammeEnrolment::where(
-            //     'programme_id', $lockedProgramme->id
-            // )->whereIn('status', ['confirmed', 'completed'])->count();
-            
-            // if (
-            //     $lockedProgramme->capacity !== null
-            //     && $confirmedCount >= $lockedProgramme->capacity
-            // ) {
-            //     abort(422, 'This programme is currently full.');
-            // }
-
-            ProgrammeEnrolment::create([
+            return ProgrammeEnrolment::create([
                 'programme_id' => $lockedProgramme->id,
                 'student_id' => $data['student_id'],
                 'status' => 'pending',
@@ -129,6 +123,19 @@ class ParentProgrammeEnrolmentController extends Controller
                 'notes' => $data['notes'] ?? null,
             ]);
         });
+
+        // Notify the parent after the enrolment transaction succeeds.
+        $programmeTitle = $programme->title ?? $programme->name ?? 'the programme';
+
+        auth()->user()->notify(new SystemNotification(
+            title: 'Programme Enrolment Submitted',
+            message: 'Your enrolment request for '
+                . $student->first_name . ' ' . $student->last_name
+                . ' in ' . $programmeTitle
+                . ' has been submitted successfully and is awaiting manager approval.',
+            url: route('parent.programmes.index', [], false),
+            type: 'programme'
+        ));
 
         return redirect()->route('parent.programmes.index')
             ->with('success', 'Your enrolment request has been submitted for approval.');

@@ -9,6 +9,7 @@ use App\Models\Student;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
+use App\Notifications\SystemNotification;
 
 class ProgrammeEnrolmentController extends Controller
 {
@@ -104,6 +105,7 @@ class ProgrammeEnrolmentController extends Controller
             ->with('success', 'Student enrolled successfully.');
     }
 
+    
     public function updateStatus(
         Request $request,
         Programme $programme,
@@ -118,10 +120,15 @@ class ProgrammeEnrolmentController extends Controller
             ],
         ]);
 
+        $shouldNotifyParent = false;
+        $parentNotificationTitle = null;
+
         DB::transaction(function () use (
             $programme,
             $enrolment,
-            $validated
+            $validated,
+            &$shouldNotifyParent,
+            &$parentNotificationTitle
         ) {
             $lockedProgramme = Programme::whereKey($programme->id)
                 ->lockForUpdate()
@@ -130,6 +137,31 @@ class ProgrammeEnrolmentController extends Controller
             $lockedEnrolment = ProgrammeEnrolment::whereKey($enrolment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $oldStatus = $lockedEnrolment->status;
+
+            // Determine whether the parent should be notified.
+            if (
+                $oldStatus === 'pending'
+                && $validated['status'] === 'confirmed'
+            ) {
+                $shouldNotifyParent = true;
+                $parentNotificationTitle = 'Programme Enrolment Approved';
+
+            } elseif (
+                $oldStatus === 'pending'
+                && $validated['status'] === 'cancelled'
+            ) {
+                $shouldNotifyParent = true;
+                $parentNotificationTitle = 'Programme Enrolment Declined';
+
+            } elseif (
+                $oldStatus === 'confirmed'
+                && $validated['status'] === 'cancelled'
+            ) {
+                $shouldNotifyParent = true;
+                $parentNotificationTitle = 'Programme Enrolment Cancelled';
+            }
 
             if ($validated['status'] === 'confirmed') {
                 if ($lockedProgramme->status !== 'published') {
@@ -165,6 +197,56 @@ class ProgrammeEnrolmentController extends Controller
             ]);
         });
 
+        // Notify the primary guardian after the transaction succeeds.
+        if ($shouldNotifyParent) {
+            $enrolment->refresh();
+
+            $enrolment->loadMissing([
+                'student.guardians.user',
+                'programme',
+            ]);
+
+            $student = $enrolment->student;
+
+            $programmeTitle = $enrolment->programme->title
+                ?? $enrolment->programme->name
+                ?? 'the programme';
+
+            $primaryGuardian = $student?->guardians
+                ->first(fn ($guardian) => (bool) $guardian->pivot->is_primary);
+
+            $parent = $primaryGuardian?->user;
+
+            if ($parent && $student) {
+                if ($validated['status'] === 'confirmed') {
+                    $message = 'The enrolment request for '
+                        . $student->first_name . ' ' . $student->last_name
+                        . ' in ' . $programmeTitle
+                        . ' has been approved.';
+
+                } elseif ($parentNotificationTitle === 'Programme Enrolment Declined') {
+                    $message = 'The enrolment request for '
+                        . $student->first_name . ' ' . $student->last_name
+                        . ' in ' . $programmeTitle
+                        . ' has been declined.';
+
+                } else {
+                    $message = 'The approved enrolment for '
+                        . $student->first_name . ' ' . $student->last_name
+                        . ' in ' . $programmeTitle
+                        . ' has been cancelled.';
+                }
+
+                $parent->notify(new SystemNotification(
+                    title: $parentNotificationTitle,
+                    message: $message,
+                    url: route('parent.programmes.index', [], false),
+                    type: 'programme'
+                ));
+            }
+        }
+
         return back()->with('success', 'Enrolment status updated.');
     }
+
 }

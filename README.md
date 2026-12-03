@@ -13,12 +13,10 @@ Jazzland Music School is a premier music school located in Nyeri Town, Kenya, th
 - **Instructor Dashboard:** A dashboard for an instructor to view their scheduled sessions
 
 ## Tech Stack
-- **PHP:** Backend logic.
-- **Laravel:** PHP Framework for building the application
-- **MySQL:** Database for storing data
-- **HTML, CSS, JS:** Frontend of the application
-- **Bootstrap 5:** Frontend CSS framework for developing the interface of the application
-
+- **Backend:** PHP Laravel Framework
+- **Database:** MySQL
+- **Authentication:** Laravel Fortify
+- **Frontend:** HTML, CSS, JavaScript, Blade, Bootstrap 5, FullCalendar
 
 
 ## License
