@@ -58,6 +58,16 @@ class ParentAppointmentController extends Controller
         $course = Course::where('is_active', true)
             ->findOrFail($data['course_id']);
 
+        // Ensure group courses have a configured capacity.
+        if (
+            $data['appointment_type'] === 'group'
+            && (!$course->default_capacity || $course->default_capacity < 1)
+        ) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'appointment_type' => 'This course is not currently configured for group lesson bookings. Please contact the school.',
+            ]);
+        }
+
         if (
             $data['appointment_type'] === 'individual'
             && !in_array($course->lesson_type, ['individual', 'both'])
@@ -80,35 +90,65 @@ class ParentAppointmentController extends Controller
         }
 
         // Prevent this student from requesting overlapping lessons.
-        $hasAppointmentConflict = Appointment::whereHas(
-            'students',
-            fn ($query) => $query->where('students.id', $student->id)
-        )
-            ->whereIn('status', ['pending', 'confirmed'])
-            ->where('start_at', '<', $end)
-            ->where('end_at', '>', $start)
-            ->exists();
+        // Perform booking checks and creation inside one transaction.
+        DB::transaction(function () use ($data, $course, $student, $guardian, $start, $end) {
 
-        if ($hasAppointmentConflict) {
-            abort(422, 'This student already has a lesson request or booking at that time.');
-        }
+            // Lock the student record to prevent simultaneous conflicting bookings.
+            $lockedStudent = \App\Models\Student::whereKey($student->id)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->first();
 
-        // Prevent conflicts with confirmed vacation programme sessions.
-        $hasProgrammeConflict = DB::table('programme_enrolments')
-            ->join('programme_sessions', 'programme_sessions.programme_id', '=', 'programme_enrolments.programme_id')
-            ->where('programme_enrolments.student_id', $student->id)
-            ->whereIn('programme_enrolments.status', ['confirmed'])
-            ->where('programme_sessions.status', 'scheduled')
-            ->whereDate('programme_sessions.session_date', $start->toDateString())
-            ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
-            ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
-            ->exists();
+            if (
+                !$lockedStudent ||
+                !$guardian->students()
+                    ->where('students.id', $student->id)
+                    ->exists()
+            ) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'student_id' => 'This student is no longer available for booking.',
+                ]);
+            }
 
-        if ($hasProgrammeConflict) {
-            abort(422, 'This student has a confirmed programme session at that time.');
-        }
+            // Check for overlapping pending or confirmed appointments.
+            $hasAppointmentConflict = Appointment::whereHas(
+                'students',
+                fn ($query) => $query->where('students.id', $lockedStudent->id)
+            )
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->where('start_at', '<', $end)
+                ->where('end_at', '>', $start)
+                ->exists();
 
-        DB::transaction(function () use ($data, $course, $student, $start, $end) {
+            if ($hasAppointmentConflict) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'start_at' => 'This student already has a lesson request or booking at that time.',
+                ]);
+            }
+
+            // Check for conflicts with confirmed vacation programme sessions.
+            $hasProgrammeConflict = DB::table('programme_enrolments')
+                ->join(
+                    'programme_sessions',
+                    'programme_sessions.programme_id',
+                    '=',
+                    'programme_enrolments.programme_id'
+                )
+                ->where('programme_enrolments.student_id', $lockedStudent->id)
+                ->where('programme_enrolments.status', 'confirmed')
+                ->where('programme_sessions.status', 'scheduled')
+                ->whereDate('programme_sessions.session_date', $start->toDateString())
+                ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
+                ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
+                ->exists();
+
+            if ($hasProgrammeConflict) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'start_at' => 'This student has a confirmed programme session at that time.',
+                ]);
+            }
+
+            // Create the parent's pending appointment request.
             $appointment = Appointment::create([
                 'course_id' => $course->id,
                 'appointment_type' => $data['appointment_type'],
@@ -124,8 +164,18 @@ class ParentAppointmentController extends Controller
                 'requested_by' => auth()->id(),
             ]);
 
-            $appointment->students()->attach($student->id);
-        });
+            $appointment->students()->attach($lockedStudent->id);
+
+            // Record the initial booking request in the appointment history.
+            \App\Models\AppointmentHistory::create([
+                'appointment_id' => $appointment->id,
+                'user_id' => auth()->id(),
+                'action' => 'created',
+                'new_status' => 'pending',
+                'notes' => 'Lesson request submitted by parent.',
+            ]);
+        });                     
+        
 
         return redirect()->route('parent.appointments.index')
             ->with('success', 'Your lesson request has been submitted for manager approval.');
@@ -154,14 +204,12 @@ class ParentAppointmentController extends Controller
 
         $appointment = Appointment::with([
             'course',
-            'students',
+            'students' => fn ($query) => $query->whereIn('students.id', $studentIds),
             'instructors',
             'history.user',
         ])
             ->where('requested_by', auth()->id())
-            ->whereHas('students', function ($query) use ($studentIds) {
-                $query->whereIn('students.id', $studentIds);
-            })
+            ->whereHas('students')
             ->findOrFail($appointment->id);
 
         return view('parent.appointments.show', compact('appointment'));
@@ -189,6 +237,13 @@ class ParentAppointmentController extends Controller
                 return back()->with(
                     'error',
                     'Only pending lesson requests can be cancelled by parents.'
+                );
+            }
+
+            if ($appointment->start_at->isPast()) {
+                return back()->with(
+                    'error',
+                    'You cannot cancel a lesson request that has already started.'
                 );
             }
 

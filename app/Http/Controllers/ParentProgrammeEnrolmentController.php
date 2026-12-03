@@ -20,7 +20,9 @@ class ParentProgrammeEnrolmentController extends Controller
             $programme->status === 'published'
             && $programme->end_date >= now()->toDateString()
             && $programme->sessions()
-                ->where('status', 'scheduled')->exists(),
+                ->where('status', 'scheduled')
+                ->whereDate('session_date', '>=', now()->toDateString())
+                ->exists(),
             404
         );
 
@@ -35,36 +37,6 @@ class ParentProgrammeEnrolmentController extends Controller
         ));
     }
 
-    // public function create(Programme $programme)
-    // {
-    //     return response()->json([
-    //         'message' => 'Programme loaded successfully',
-    //         'programme_id' => $programme->id,
-    //         'programme_title' => $programme->title,
-    //         'user_id' => auth()->id(),
-    //         'guardian_id' => auth()->user()->guardian?->id,
-    //     ]);
-    // }
-    // public function create(Programme $programme)
-    // {
-    //     abort_unless(
-    //         $programme->status === 'published'
-    //         && $programme->end_date >= now()->toDateString()
-    //         && $programme->sessions()
-    //             ->where('status', 'scheduled')->exists(),
-    //         404
-    //     );
-
-    //     $students = $this->guardian()->students()
-    //         ->where('students.status', 'active')
-    //         ->orderBy('first_name')
-    //         ->get();
-
-    //     return response()->json([
-    //         'programme' => $programme->title,
-    //         'students' => $students->pluck('first_name'),
-    //     ]);
-    // }
 
     public function store(Request $request, Programme $programme)
     {
@@ -98,7 +70,11 @@ class ParentProgrammeEnrolmentController extends Controller
 
             abort_unless(
                 $lockedProgramme->status === 'published'
-                && $lockedProgramme->end_date >= now()->toDateString(),
+                && $lockedProgramme->end_date >= now()->toDateString()
+                && $lockedProgramme->sessions()
+                    ->where('status', 'scheduled')
+                    ->whereDate('session_date', '>=', now()->toDateString())
+                    ->exists(),
                 422,
                 'This programme is no longer accepting enrolments.'
             );
@@ -108,6 +84,17 @@ class ParentProgrammeEnrolmentController extends Controller
             )->where('student_id', $data['student_id'])
                 ->lockForUpdate()
                 ->first();
+
+            $confirmedCount = ProgrammeEnrolment::where(
+                'programme_id', $lockedProgramme->id
+            )->whereIn('status', ['confirmed', 'completed'])->count();
+            
+            if (
+                $lockedProgramme->capacity !== null
+                && $confirmedCount >= $lockedProgramme->capacity
+            ) {
+                abort(422, 'This programme is currently full.');
+            }
 
             if ($enrolment) {
                 if ($enrolment->status !== 'cancelled') {
@@ -123,16 +110,16 @@ class ParentProgrammeEnrolmentController extends Controller
                 return;
             }
 
-            $confirmedCount = ProgrammeEnrolment::where(
-                'programme_id', $lockedProgramme->id
-            )->whereIn('status', ['confirmed', 'completed'])->count();
+            // $confirmedCount = ProgrammeEnrolment::where(
+            //     'programme_id', $lockedProgramme->id
+            // )->whereIn('status', ['confirmed', 'completed'])->count();
             
-            if (
-                $lockedProgramme->capacity !== null
-                && $confirmedCount >= $lockedProgramme->capacity
-            ) {
-                abort(422, 'This programme is currently full.');
-            }
+            // if (
+            //     $lockedProgramme->capacity !== null
+            //     && $confirmedCount >= $lockedProgramme->capacity
+            // ) {
+            //     abort(422, 'This programme is currently full.');
+            // }
 
             ProgrammeEnrolment::create([
                 'programme_id' => $lockedProgramme->id,
@@ -150,7 +137,7 @@ class ParentProgrammeEnrolmentController extends Controller
     public function index()
     {
         $enrolments = $this->guardian()->students()
-            ->with(['programmeEnrolments.programme'])
+            ->with(['programmeEnrolments.programme', 'programmeEnrolments.student'])
             ->get()
             ->flatMap(function ($student) {
                 return $student->programmeEnrolments;
