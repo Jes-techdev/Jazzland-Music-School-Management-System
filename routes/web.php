@@ -338,6 +338,9 @@ Route::middleware(['auth', 'role:parent'])
         Route::post('/appointments/{appointment}/cancel', [
             ParentAppointmentController::class, 'cancel'
         ])->name('appointments.cancel');
+
+        Route::put('/profile/password', [ParentPortalController::class, 'updatePassword'])
+            ->name('profile.password');
 });
 
 

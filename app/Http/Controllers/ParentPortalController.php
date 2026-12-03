@@ -73,6 +73,7 @@ class ParentPortalController extends Controller
 
     public function updateProfile(Request $request)
     {
+        
         $guardian = $this->guardian();
 
         $data = $request->validate([
@@ -97,10 +98,18 @@ class ParentPortalController extends Controller
                 'address' => $data['address'] ?? null,
             ]);
 
-            auth()->user()->update([
-                'name' => trim($data['first_name'] . ' ' . $data['last_name']),
-                'email' => $data['email'],
-            ]);
+            $user = auth()->user();
+
+            $emailChanged = $user->email !== $data['email'];
+
+            $user->name = trim($data['first_name'] . ' ' . $data['last_name']);
+            $user->email = $data['email'];
+
+            if ($emailChanged) {
+                $user->email_verified_at = null;
+            }
+
+            $user->save();
         });
 
         return back()->with('success', 'Your profile has been updated.');
@@ -211,5 +220,19 @@ class ParentPortalController extends Controller
         return redirect()
             ->route('parent.students.index')
             ->with('success', 'Child information updated successfully.');
+    }
+
+    public function updatePassword(Request $request)
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        auth()->user()->update([
+            'password' => $data['password'],
+        ]);
+
+        return back()->with('password_success', 'Your password has been changed successfully.');
     }
 }
