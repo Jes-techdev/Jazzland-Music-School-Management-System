@@ -229,6 +229,28 @@ class AppointmentController extends Controller
                         'student_ids' => "{$student->first_name} {$student->last_name} already has an appointment during this time.",
                     ]);
                 }
+                
+                // Check for overlapping vacation programme sessions.
+                $programmeConflict = DB::table('programme_enrolments')
+                ->join(
+                    'programme_sessions',
+                    'programme_sessions.programme_id',
+                    '=',
+                    'programme_enrolments.programme_id'
+                )
+                ->where('programme_enrolments.student_id', $student->id)
+                ->where('programme_enrolments.status', 'confirmed')
+                ->where('programme_sessions.session_date', $start->toDateString())
+                ->where('programme_sessions.status', 'scheduled')
+                ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
+                ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
+                ->exists();
+
+                if ($programmeConflict) {
+                throw ValidationException::withMessages([
+                    'student_ids' => "{$student->first_name} {$student->last_name} is enrolled in a vacation programme session during this time.",
+                ]);
+                }
             }
 
             $appointment = Appointment::create([
@@ -372,6 +394,7 @@ class AppointmentController extends Controller
         $shouldNotify = false;
         $oldStart = null;
         $oldEnd = null;
+        $newlyAssignedInstructorIds = [];
 
         DB::transaction(function () use (
             $data,
@@ -382,7 +405,8 @@ class AppointmentController extends Controller
             $capacity,
             &$shouldNotify,
             &$oldStart,
-            &$oldEnd
+            &$oldEnd,
+            &$newlyAssignedInstructorIds
         ) {
             $appointment = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
@@ -490,6 +514,28 @@ class AppointmentController extends Controller
                         'student_ids' => "{$student->first_name} {$student->last_name} has another appointment at that time.",
                     ]);
                 }
+
+                // Check student vacation programme conflicts
+                $programmeConflict = DB::table('programme_enrolments')
+                ->join(
+                    'programme_sessions',
+                    'programme_sessions.programme_id',
+                    '=',
+                    'programme_enrolments.programme_id'
+                )
+                ->where('programme_enrolments.student_id', $student->id)
+                ->where('programme_enrolments.status', 'confirmed')
+                ->where('programme_sessions.status', 'scheduled')
+                ->whereDate('programme_sessions.session_date', $start->toDateString())
+                ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
+                ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
+                ->exists();
+
+                if ($programmeConflict) {
+                throw ValidationException::withMessages([
+                    'student_ids' => "{$student->first_name} {$student->last_name} has a confirmed programme session at that time.",
+                ]);
+                }
             }
 
             $oldStart = $appointment->start_at->format('Y-m-d H:i:s');
@@ -511,6 +557,19 @@ class AppointmentController extends Controller
                 'location' => $data['location'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            // Get the instructors assigned before this update.
+            $oldInstructorIds = $appointment->instructors()
+            ->pluck('instructors.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+            // Identify instructors being newly assigned.
+            $newInstructorIds = array_map('intval', $data['instructor_ids']);
+
+            $newlyAssignedInstructorIds = array_values(
+            array_diff($newInstructorIds, $oldInstructorIds)
+            );
 
             $appointment->students()->sync($data['student_ids']);
             $appointment->instructors()->sync($data['instructor_ids']);
@@ -542,6 +601,22 @@ class AppointmentController extends Controller
                     . ' to '
                     . $appointment->end_at->format('h:i A')
                     . '.'
+            );
+        }
+        elseif (!empty($newlyAssignedInstructorIds)) {
+            $appointment->refresh();
+        
+            $this->notifyAssignedInstructors(
+                $appointment,
+                'New Lesson Assignment',
+                'You have been assigned to '
+                    . $appointment->course->name
+                    . ' on '
+                    . $appointment->start_at->format('d M Y')
+                    . ' at '
+                    . $appointment->start_at->format('h:i A')
+                    . '.',
+                $newlyAssignedInstructorIds
             );
         }
         
@@ -810,6 +885,28 @@ class AppointmentController extends Controller
                             'appointment' => "{$student->first_name} {$student->last_name} has another appointment at that time.",
                         ]);
                     }
+
+                    // Check student vacation programme conflicts
+                    $programmeConflict = DB::table('programme_enrolments')
+                    ->join(
+                        'programme_sessions',
+                        'programme_sessions.programme_id',
+                        '=',
+                        'programme_enrolments.programme_id'
+                    )
+                    ->where('programme_enrolments.student_id', $student->id)
+                    ->where('programme_enrolments.status', 'confirmed')
+                    ->where('programme_sessions.status', 'scheduled')
+                    ->whereDate('programme_sessions.session_date', $start->toDateString())
+                    ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
+                    ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
+                    ->exists();
+
+                    if ($programmeConflict) {
+                    throw ValidationException::withMessages([
+                        'appointment' => "{$student->first_name} {$student->last_name} has a confirmed programme session at that time.",
+                    ]);
+                    }                                                                           
                 }
             }
 
@@ -896,13 +993,20 @@ class AppointmentController extends Controller
     private function notifyAssignedInstructors(
         Appointment $appointment,
         string $title,
-        string $message
+        string $message,
+        ?array $instructorIds = null
     ): void {
         $appointment->loadMissing(['instructors', 'course']);
 
         $url = route('instructor.lessons.show', $appointment->id, false);
         
-        foreach ($appointment->instructors as $instructor) {
+        $instructors = $appointment->instructors;
+
+        if ($instructorIds !== null) {
+            $instructors = $instructors->whereIn('id', $instructorIds);
+        }
+
+        foreach ($instructors as $instructor) {
             // Retrieve the actual User model through the relationship.
             $user = $instructor->user()->first();
 

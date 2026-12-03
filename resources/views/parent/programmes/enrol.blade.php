@@ -1,4 +1,5 @@
 @extends('layouts.public')
+@section('title', 'Enrol Your Child')
 
 @section('content')
 <div class="container py-5">
@@ -15,7 +16,9 @@
 
                     <p>
                         <strong>Programme dates:</strong>
-                        {{ $programme->start_date }} to {{ $programme->end_date }}
+                        {{ \Carbon\Carbon::parse($programme->start_date)->format('d M Y') }}
+                        to
+                        {{ \Carbon\Carbon::parse($programme->end_date)->format('d M Y') }}
                     </p>
 
                     @if($students->isEmpty())
@@ -33,8 +36,8 @@
                             @csrf
 
                             <div class="mb-3">
-                                <label class="form-label">Select Child</label>
-                                <select name="student_id" class="form-select" required>
+                                <label for="student_id" class="form-label">Select Child</label>
+                                <select id="student_id" name="student_id" class="form-select" required>
                                     <option value="">Choose a child</option>
                                     @foreach($students as $student)
                                         <option value="{{ $student->id }}"
@@ -53,6 +56,10 @@
                                 <textarea name="notes" class="form-control"
                                           rows="3">{{ old('notes') }}</textarea>
                             </div>
+
+                            @error('notes')
+                                <div class="text-danger">{{ $message }}</div>
+                            @enderror
 
                             <button class="btn btn-primary">
                                 Submit Enrolment Request

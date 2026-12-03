@@ -1,5 +1,7 @@
 @extends('layouts.public')
 
+@section('title', 'My Programme Enrolments')
+
 @section('content')
 <div class="container py-5">
     <h2>My Programme Enrolments</h2>
@@ -15,6 +17,13 @@
                     <h5>{{ $enrolment->programme->title }}</h5>
 
                     <p class="mb-1">
+                        Programme dates:
+                        {{ \Carbon\Carbon::parse($enrolment->programme->start_date)->format('d M Y') }}
+                        –
+                        {{ \Carbon\Carbon::parse($enrolment->programme->end_date)->format('d M Y') }}
+                    </p>
+
+                    <p class="mb-1">
                         Student:
                         {{ $enrolment->student->first_name }}
                         {{ $enrolment->student->last_name }}
@@ -22,7 +31,7 @@
 
                     <p class="mb-1">
                         Enrolled:
-                        {{ $enrolment->enrolled_at }}
+                        {{ \Carbon\Carbon::parse($enrolment->enrolled_at)->format('d M Y, h:i A') }}
                     </p>
 
                     <span class="badge
