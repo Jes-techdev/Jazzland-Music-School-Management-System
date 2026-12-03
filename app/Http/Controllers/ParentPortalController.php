@@ -16,6 +16,7 @@ class ParentPortalController extends Controller
     }
 
     
+    
     public function dashboard()
     {
         $guardian = $this->guardian();
@@ -34,14 +35,33 @@ class ParentPortalController extends Controller
             ->where('status', '!=', 'active')
             ->count();
 
+        // Retrieve upcoming lessons for all children.
+        $studentIds = $students->pluck('id');
+
+        $upcomingLessons = \App\Models\Appointment::with([
+                'course',
+                'students',
+                'instructors',
+            ])
+            ->whereHas('students', function ($query) use ($studentIds) {
+                $query->whereIn('students.id', $studentIds);
+            })
+            ->where('start_at', '>=', now())
+            ->whereIn('status', ['confirmed', 'pending'])
+            ->orderBy('start_at')
+            ->take(5)
+            ->get();
+
         return view('parent.dashboard', compact(
             'guardian',
             'students',
             'totalChildren',
             'activeChildren',
-            'inactiveChildren'
+            'inactiveChildren',
+            'upcomingLessons'
         ));
     }
+
 
 
     public function profile()
