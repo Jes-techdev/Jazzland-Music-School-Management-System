@@ -81,7 +81,7 @@ class ProgrammeEnrolmentController extends Controller
                     'programme_id',
                     $lockedProgramme->id
                 )
-                    ->where('status', 'confirmed')
+                    ->whereIn('status', ['confirmed', 'completed'])
                     ->count();
 
                 if ($confirmedCount >= $lockedProgramme->capacity) {

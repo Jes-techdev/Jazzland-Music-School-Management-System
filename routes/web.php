@@ -1,20 +1,25 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+
 use App\Http\Controllers\Manager\StudentController;
 use App\Http\Controllers\Manager\GuardianController;
+
 use App\Http\Controllers\Manager\InstructorController;
 use App\Http\Controllers\Manager\InstructorAvailabilityController;
 use App\Http\Controllers\Instructor\InstructorDashboardController;
+
 use App\Http\Controllers\Manager\CourseController;
 use App\Http\Controllers\Manager\ProgrammeSessionController;
 use App\Http\Controllers\Manager\ProgrammeEnrolmentController;
 use App\Http\Controllers\Manager\AppointmentController;
 use App\Http\Controllers\PublicBookingController;
-use App\Http\Controllers\ParentPortalController;
-use App\Http\Controllers\ParentProgrammeEnrolmentController;
-use App\Http\Controllers\ParentAppointmentController;
-use App\Http\Controllers\ParentNotificationController;
+
+use App\Http\Controllers\Parent\ParentPortalController;
+use App\Http\Controllers\Parent\ParentProgrammeEnrolmentController;
+use App\Http\Controllers\Parent\ParentAppointmentController;
+use App\Http\Controllers\Parent\ParentNotificationController;
+
 use App\Http\Controllers\Manager\ManagerNotificationController;
 
 // Route::get('/', function(){

@@ -12,7 +12,6 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use App\Notifications\InstructorMessageNotification;
 use App\Notifications\SystemNotification;
 
 class AppointmentController extends Controller
@@ -397,6 +396,9 @@ class AppointmentController extends Controller
         $oldStart = null;
         $oldEnd = null;
         $newlyAssignedInstructorIds = [];
+        $removedInstructorIds = [];
+        $shouldNotifyCourseChange = false;
+        $existingInstructorIdsToNotify = [];
 
         DB::transaction(function () use (
             $data,
@@ -409,7 +411,10 @@ class AppointmentController extends Controller
             &$shouldNotifyParent,
             &$oldStart,
             &$oldEnd,
-            &$newlyAssignedInstructorIds
+            &$newlyAssignedInstructorIds, 
+            &$removedInstructorIds,
+            &$shouldNotifyCourseChange,
+            &$existingInstructorIdsToNotify,
         ) {
             $appointment = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
@@ -544,6 +549,8 @@ class AppointmentController extends Controller
             $oldStart = $appointment->start_at->format('Y-m-d H:i:s');
             $oldEnd = $appointment->end_at->format('Y-m-d H:i:s');
             $oldCourse = $appointment->course_id;
+            $courseChanged = ((int) $oldCourse !== (int) $course->id);
+            $shouldNotifyCourseChange = $courseChanged;
 
             // Determine whether the appointment has actually been rescheduled.
             $shouldNotify = (
@@ -569,15 +576,23 @@ class AppointmentController extends Controller
 
             // Get the instructors assigned before this update.
             $oldInstructorIds = $appointment->instructors()
-            ->pluck('instructors.id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+                ->pluck('instructors.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
 
-            // Identify instructors being newly assigned.
+            // Identify instructors being newly assigned or removed.
             $newInstructorIds = array_map('intval', $data['instructor_ids']);
 
             $newlyAssignedInstructorIds = array_values(
-            array_diff($newInstructorIds, $oldInstructorIds)
+                array_diff($newInstructorIds, $oldInstructorIds)
+            );
+
+            $removedInstructorIds = array_values(
+                array_diff($oldInstructorIds, $newInstructorIds)
+            );
+
+            $existingInstructorIdsToNotify = array_values(
+                array_intersect($oldInstructorIds, $newInstructorIds)
             );
 
             $appointment->students()->sync($data['student_ids']);
@@ -593,28 +608,53 @@ class AppointmentController extends Controller
         });
 
         // Send notifications only after the transaction succeeds.
-        if ($shouldNotify) {
-            $appointment->refresh();
-        
-            $this->notifyAssignedInstructors(
-                $appointment,
-                'Lesson Rescheduled',
-                'Your lesson for '
+        $appointment->refresh();
+        $appointment->load('course');
+
+        if ($shouldNotify || $shouldNotifyCourseChange) {
+            $title = 'Lesson Updated';
+
+            if ($shouldNotify && $shouldNotifyCourseChange) {
+                $message = 'Your lesson details have changed. The course is now '
+                    . $appointment->course->name
+                    . '. The new schedule is '
+                    . $appointment->start_at->format('d M Y, h:i A')
+                    . ' to '
+                    . $appointment->end_at->format('h:i A') . '.';
+
+            } elseif ($shouldNotify) {
+                $title = 'Lesson Rescheduled';
+                $message = 'Your lesson for '
                     . $appointment->course->name
                     . ' has been rescheduled. Previous schedule: '
-                    . \Carbon\Carbon::parse($oldStart)->format('d M Y, h:i A')
+                    . Carbon::parse($oldStart)->format('d M Y, h:i A')
                     . ' to '
-                    . \Carbon\Carbon::parse($oldEnd)->format('h:i A')
+                    . Carbon::parse($oldEnd)->format('h:i A')
                     . '. New schedule: '
                     . $appointment->start_at->format('d M Y, h:i A')
                     . ' to '
-                    . $appointment->end_at->format('h:i A')
-                    . '.'
+                    . $appointment->end_at->format('h:i A') . '.';
+
+            } else {
+                $title = 'Lesson Course Changed';
+                $message = 'The course for your assigned lesson has changed to '
+                    . $appointment->course->name
+                    . '. The lesson remains scheduled for '
+                    . $appointment->start_at->format('d M Y, h:i A')
+                    . ' to '
+                    . $appointment->end_at->format('h:i A') . '.';
+            }
+
+            $this->notifyAssignedInstructors(
+                $appointment,
+                $title,
+                $message,
+                $existingInstructorIdsToNotify
             );
         }
-        elseif (!empty($newlyAssignedInstructorIds)) {
-            $appointment->refresh();
-        
+
+        // Notify newly assigned instructors separately.
+        if (!empty($newlyAssignedInstructorIds)) {
             $this->notifyAssignedInstructors(
                 $appointment,
                 'New Lesson Assignment',
@@ -623,10 +663,38 @@ class AppointmentController extends Controller
                     . ' on '
                     . $appointment->start_at->format('d M Y')
                     . ' at '
-                    . $appointment->start_at->format('h:i A')
-                    . '.',
+                    . $appointment->start_at->format('h:i A') . '.',
                 $newlyAssignedInstructorIds
             );
+        }
+
+        // Notify instructors who have been removed from the appointment.
+        if (!empty($removedInstructorIds)) {
+            $removedInstructors = Instructor::whereIn(
+                'id',
+                $removedInstructorIds
+            )->with('user')->get();
+
+            foreach ($removedInstructors as $instructor) {
+                $user = $instructor->user;
+
+                if (!$user) {
+                    continue;
+                }
+
+                $user->notify(new SystemNotification(
+                    title: 'Lesson Assignment Removed',
+                    message: 'You are no longer assigned to '
+                        . $appointment->course->name
+                        . ' scheduled for '
+                        . $appointment->start_at->format('d M Y')
+                        . ' at '
+                        . $appointment->start_at->format('h:i A')
+                        . '.',
+                    url: null,
+                    type: 'appointment'
+                ));
+            }
         }
 
         // Notify the parent after a parent-requested appointment is rescheduled.
@@ -662,8 +730,6 @@ class AppointmentController extends Controller
 
     }
 
-    
-    
     public function cancel(Request $request, Appointment $appointment)
     {
         $data = $request->validate([
@@ -675,11 +741,13 @@ class AppointmentController extends Controller
         }
 
         $shouldNotifyParent = false;
+        $oldStatus = null;
 
         DB::transaction(function () use (
             $appointment,
             $data,
-            &$shouldNotifyParent
+            &$shouldNotifyParent,
+            &$oldStatus
         ) {
             $appointment = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
@@ -694,10 +762,14 @@ class AppointmentController extends Controller
             $oldStatus = $appointment->status;
 
             // Notify the parent only when declining a pending parent request.
-            if (
-                $oldStatus === 'pending'
-                && $appointment->requested_by !== null
-            ) {
+            // if (
+            //     $oldStatus === 'pending'
+            //     && $appointment->requested_by !== null
+            // ) {
+            //     $shouldNotifyParent = true;
+            // }
+
+            if ($appointment->requested_by !== null) {
                 $shouldNotifyParent = true;
             }
 
@@ -732,22 +804,52 @@ class AppointmentController extends Controller
         );
 
         // Notify the parent if their pending request was declined.
+        // Notify the parent if this appointment was requested through their account.
         if ($shouldNotifyParent) {
             $appointment->loadMissing('requester', 'course');
 
             $parent = $appointment->requester;
 
+            // if ($parent) {
+            //     $parent->notify(new SystemNotification(
+            //         title: 'Lesson Request Declined',
+            //         message: 'Your lesson request for '
+            //             . $appointment->course->name
+            //             . ' scheduled for '
+            //             . $appointment->start_at->format('d M Y')
+            //             . ' at '
+            //             . $appointment->start_at->format('h:i A')
+            //             . ' could not be approved. Reason: '
+            //             . $appointment->cancellation_reason,
+            //         url: route('parent.appointments.show', $appointment->id, false),
+            //         type: 'appointment'
+            //     ));
+            // }
+
+            $parent = $appointment->requester;
+
             if ($parent) {
                 $parent->notify(new SystemNotification(
-                    title: 'Lesson Request Declined',
-                    message: 'Your lesson request for '
-                        . $appointment->course->name
-                        . ' scheduled for '
-                        . $appointment->start_at->format('d M Y')
-                        . ' at '
-                        . $appointment->start_at->format('h:i A')
-                        . ' could not be approved. Reason: '
-                        . $appointment->cancellation_reason,
+                    title: $oldStatus === 'pending'
+                        ? 'Lesson Request Declined'
+                        : 'Lesson Cancelled',
+                    message: $oldStatus === 'pending'
+                        ? 'Your lesson request for '
+                            . $appointment->course->name
+                            . ' scheduled for '
+                            . $appointment->start_at->format('d M Y')
+                            . ' at '
+                            . $appointment->start_at->format('h:i A')
+                            . ' could not be approved. Reason: '
+                            . $appointment->cancellation_reason
+                        : 'Your confirmed lesson for '
+                            . $appointment->course->name
+                            . ' scheduled for '
+                            . $appointment->start_at->format('d M Y')
+                            . ' at '
+                            . $appointment->start_at->format('h:i A')
+                            . ' has been cancelled. Reason: '
+                            . $appointment->cancellation_reason,
                     url: route('parent.appointments.show', $appointment->id, false),
                     type: 'appointment'
                 ));
@@ -995,6 +1097,15 @@ class AppointmentController extends Controller
 
             if (
                 in_array($newStatus, ['completed', 'no_show'], true)
+                && $appointment->status !== 'confirmed'
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only confirmed appointments can be completed or marked as no-show.',
+                ]);
+            }
+
+            if (
+                in_array($newStatus, ['completed', 'no_show'], true)
                 && now()->lessThan($appointment->end_at)
             ) {
                 return back()->with(
@@ -1125,10 +1236,11 @@ class AppointmentController extends Controller
             }
 
             $user->notify(
-                new InstructorMessageNotification(
-                    $title,
-                    $message,
-                    $url
+                new SystemNotification(
+                    title: $title, //'Your Lesson Assignment Has Changed',
+                    message: $message,
+                    url: $url,
+                    type: 'appointment'
                 )
             );
         }

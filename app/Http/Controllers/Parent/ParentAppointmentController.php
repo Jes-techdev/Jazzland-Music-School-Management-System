@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Parent;
 
+use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Course;
 use App\Models\ProgrammeEnrolment;
@@ -93,7 +94,6 @@ class ParentAppointmentController extends Controller
 
         // Prevent this student from requesting overlapping lessons.
         // Perform booking checks and creation inside one transaction.
-        // DB::transaction(function () use ($data, $course, $student, $guardian, $start, $end)) {
 
         $appointment = DB::transaction(function () use (
             $data,
@@ -194,7 +194,7 @@ class ParentAppointmentController extends Controller
             message: 'Your lesson request for ' . $student->first_name .
                 ' ' . $student->last_name .
                 ' has been submitted successfully and is awaiting manager approval.',
-            url: route('parent.appointments.show', $appointment->id),
+            url: route('parent.appointments.show', $appointment->id, false),
             type: 'appointment'
         ));      
         
@@ -248,7 +248,9 @@ class ParentAppointmentController extends Controller
             'course',
             'students' => fn ($query) => $query->whereIn('students.id', $studentIds),
             'instructors',
-            'history.user',
+            'history' => fn ($query) => $query
+                ->with('user')
+                ->latest(),
         ])
             ->where('requested_by', auth()->id())
             ->whereHas('students')

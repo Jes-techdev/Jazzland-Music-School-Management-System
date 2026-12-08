@@ -22,25 +22,25 @@
 
         .sidebar {
             width: 250px;
-            min-height: 100vh;
+            max-height: 100vh;
             background: #172554;
             color: white;
             position: fixed;
             top: 0;
             left: 0;
-            padding: 25px 15px;
+            padding: 15px 10px;
         }
 
         .sidebar h4 {
             font-size: 20px;
-            margin-bottom: 35px;
+            margin-bottom: 15px;
         }
 
         .sidebar a {
             display: block;
             color: #cbd5e1;
             text-decoration: none;
-            padding: 12px 15px;
+            padding: 10px 15px;
             border-radius: 7px;
             margin-bottom: 7px;
         }
