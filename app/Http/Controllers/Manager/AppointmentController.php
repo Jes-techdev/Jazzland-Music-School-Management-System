@@ -16,15 +16,69 @@ use App\Notifications\SystemNotification;
 
 class AppointmentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $appointments = Appointment::with([
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:pending,confirmed,completed,cancelled,no_show'],
+            'appointment_type' => ['nullable', 'in:individual,group'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $query = Appointment::with([
             'course',
             'students',
             'instructors',
-        ])
+            'requester',
+        ]);
+
+        // Search by course, student, instructor or parent/requester.
+        if (!empty($data['search'])) {
+            $search = trim($data['search']);
+
+            $query->where(function ($q) use ($search) {
+                $q->whereHas('course', function ($courseQuery) use ($search) {
+                    $courseQuery->where('name', 'like', "%{$search}%");
+                })
+                ->orWhereHas('students', function ($studentQuery) use ($search) {
+                    $studentQuery->where('first_name', 'like', "%{$search}%")
+                        ->orWhere('last_name', 'like', "%{$search}%");
+                })
+                ->orWhereHas('instructors', function ($instructorQuery) use ($search) {
+                    $instructorQuery->where('first_name', 'like', "%{$search}%")
+                        ->orWhere('last_name', 'like', "%{$search}%");
+                })
+                ->orWhereHas('requester', function ($requesterQuery) use ($search) {
+                    $requesterQuery->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            });
+        }
+
+        // Filter by appointment status.
+        if (!empty($data['status'])) {
+            $query->where('status', $data['status']);
+        }
+
+        // Filter by lesson type.
+        if (!empty($data['appointment_type'])) {
+            $query->where('appointment_type', $data['appointment_type']);
+        }
+
+        // Filter by appointment date.
+        if (!empty($data['date_from'])) {
+            $query->whereDate('start_at', '>=', $data['date_from']);
+        }
+
+        if (!empty($data['date_to'])) {
+            $query->whereDate('start_at', '<=', $data['date_to']);
+        }
+
+        $appointments = $query
             ->latest('start_at')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         return view('manager.appointments.index', compact('appointments'));
     }
