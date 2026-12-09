@@ -174,6 +174,30 @@
             </div>
 
             <div class="col-md-6 mb-3">
+                <strong>Booking Source</strong>
+
+                @if($appointment->requested_by)
+                    <div>Parent Booking Request</div>
+
+                    @if($appointment->requester)
+                        <div class="text-muted small">
+                            Submitted by: {{ $appointment->requester->name }}
+                        </div>
+
+                        <div class="text-muted small">
+                            Email: {{ $appointment->requester->email }}
+                        </div>
+                    @else
+                        <div class="text-muted small">
+                            Requesting user account is unavailable.
+                        </div>
+                    @endif
+                @else
+                    <div>Manager-Created Appointment</div>
+                @endif
+            </div>
+
+            <div class="col-md-6 mb-3">
                 <strong>Location</strong>
                 <div>{{ $appointment->location ?? 'Not specified' }}</div>
             </div>
@@ -234,7 +258,10 @@
 
 <div class="card">
     <div class="card-body">
-        <h5 class="mb-3">Appointment History</h5>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="mb-0">Appointment History</h5>
+            <small class="text-muted">Latest activity first</small>
+        </div>
 
         @forelse($appointment->history as $history)
             <div class="border-bottom py-3">
