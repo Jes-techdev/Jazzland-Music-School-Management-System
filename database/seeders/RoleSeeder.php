@@ -24,7 +24,7 @@ class RoleSeeder extends Seeder
             ],
             [
                 'name' => 'student',
-                'description' => 'Adult student portal access',
+                'description' => 'Student portal access',
             ],
         ];
 

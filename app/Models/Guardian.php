@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Guardian extends Model
@@ -32,5 +33,10 @@ class Guardian extends Model
         )
             ->withPivot('relationship_type', 'is_primary')
             ->withTimestamps();
+    }
+
+    public function studentConsents(): HasMany
+    {
+        return $this->hasMany(StudentConsent::class);
     }
 }
