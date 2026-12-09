@@ -16,7 +16,7 @@
 
         <div class="card-body p-4">
 
-            <h3 class="text-center mb-2">Music School</h3>
+            <h3 class="text-center mb-2">Jazzland Music School</h3>
 
             <p class="text-center text-muted mb-4">
                 Sign in to your account

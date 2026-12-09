@@ -1,13 +1,16 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Parent;
 
+use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Course;
 use App\Models\ProgrammeEnrolment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use App\Notifications\SystemNotification;
+use App\Models\User;
 
 class ParentAppointmentController extends Controller
 {
@@ -91,14 +94,21 @@ class ParentAppointmentController extends Controller
 
         // Prevent this student from requesting overlapping lessons.
         // Perform booking checks and creation inside one transaction.
-        DB::transaction(function () use ($data, $course, $student, $guardian, $start, $end) {
 
+        $appointment = DB::transaction(function () use (
+            $data,
+            $course,
+            $student,
+            $guardian,
+            $start,
+            $end
+        ) {
             // Lock the student record to prevent simultaneous conflicting bookings.
             $lockedStudent = \App\Models\Student::whereKey($student->id)
                 ->where('status', 'active')
                 ->lockForUpdate()
                 ->first();
-
+        
             if (
                 !$lockedStudent ||
                 !$guardian->students()
@@ -109,7 +119,7 @@ class ParentAppointmentController extends Controller
                     'student_id' => 'This student is no longer available for booking.',
                 ]);
             }
-
+        
             // Check for overlapping pending or confirmed appointments.
             $hasAppointmentConflict = Appointment::whereHas(
                 'students',
@@ -119,13 +129,13 @@ class ParentAppointmentController extends Controller
                 ->where('start_at', '<', $end)
                 ->where('end_at', '>', $start)
                 ->exists();
-
+        
             if ($hasAppointmentConflict) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'start_at' => 'This student already has a lesson request or booking at that time.',
                 ]);
             }
-
+        
             // Check for conflicts with confirmed vacation programme sessions.
             $hasProgrammeConflict = DB::table('programme_enrolments')
                 ->join(
@@ -141,13 +151,13 @@ class ParentAppointmentController extends Controller
                 ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
                 ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
                 ->exists();
-
+        
             if ($hasProgrammeConflict) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'start_at' => 'This student has a confirmed programme session at that time.',
                 ]);
             }
-
+        
             // Create the parent's pending appointment request.
             $appointment = Appointment::create([
                 'course_id' => $course->id,
@@ -163,10 +173,10 @@ class ParentAppointmentController extends Controller
                 'created_by' => null,
                 'requested_by' => auth()->id(),
             ]);
-
+        
             $appointment->students()->attach($lockedStudent->id);
-
-            // Record the initial booking request in the appointment history.
+        
+            // Record the initial booking request in appointment history.
             \App\Models\AppointmentHistory::create([
                 'appointment_id' => $appointment->id,
                 'user_id' => auth()->id(),
@@ -174,7 +184,39 @@ class ParentAppointmentController extends Controller
                 'new_status' => 'pending',
                 'notes' => 'Lesson request submitted by parent.',
             ]);
-        });                     
+        
+            return $appointment;
+        });
+            
+        // Send notification after the transaction succeeds.
+        auth()->user()->notify(new SystemNotification(
+            title: 'Lesson Request Submitted',
+            message: 'Your lesson request for ' . $student->first_name .
+                ' ' . $student->last_name .
+                ' has been submitted successfully and is awaiting manager approval.',
+            url: route('parent.appointments.show', $appointment->id, false),
+            type: 'appointment'
+        ));      
+        
+        
+        // Notify all managers about the new appointment request.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'New Lesson Booking Request',
+                message: 'A new lesson request has been submitted for '
+                    . $student->first_name . ' ' . $student->last_name
+                    . ' for ' . $course->name
+                    . ' on ' . $start->format('d M Y, h:i A')
+                    . '. It is awaiting your approval.',
+                url: route('manager.appointments.index', [], false),
+                type: 'appointment'
+            ));
+        }
+
         
 
         return redirect()->route('parent.appointments.index')
@@ -206,7 +248,9 @@ class ParentAppointmentController extends Controller
             'course',
             'students' => fn ($query) => $query->whereIn('students.id', $studentIds),
             'instructors',
-            'history.user',
+            'history' => fn ($query) => $query
+                ->with('user')
+                ->latest(),
         ])
             ->where('requested_by', auth()->id())
             ->whereHas('students')

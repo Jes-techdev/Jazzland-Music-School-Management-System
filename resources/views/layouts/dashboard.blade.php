@@ -22,25 +22,25 @@
 
         .sidebar {
             width: 250px;
-            min-height: 100vh;
+            max-height: 100vh;
             background: #172554;
             color: white;
             position: fixed;
             top: 0;
             left: 0;
-            padding: 25px 15px;
+            padding: 15px 10px;
         }
 
         .sidebar h4 {
             font-size: 20px;
-            margin-bottom: 35px;
+            margin-bottom: 15px;
         }
 
         .sidebar a {
             display: block;
             color: #cbd5e1;
             text-decoration: none;
-            padding: 12px 15px;
+            padding: 10px 15px;
             border-radius: 7px;
             margin-bottom: 7px;
         }
@@ -166,6 +166,26 @@
         <a href="{{ route('manager.appointments.requests') }}">
             <i class="bi bi-inbox"></i> Booking Requests
         </a>
+
+
+        <a href="{{ route('manager.notifications') }}"
+            class="{{ request()->routeIs('manager.notifications*') ? 'active' : '' }}">
+            <i class="bi bi-bell"></i>
+            <span class="menu-text"> Notifications</span>
+
+            @php
+                $unreadNotificationCount = auth()->user()
+                    ->unreadNotifications()
+                    ->count();
+            @endphp
+
+            @if($unreadNotificationCount > 0)
+                <span class="badge bg-danger rounded-pill ms-auto">
+                    {{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}
+                </span>
+            @endif
+        </a>
+
 
     {{-- INSTRUCTOR NAVIGATION --}}
     @elseif(auth()->user()->role->name === 'instructor')

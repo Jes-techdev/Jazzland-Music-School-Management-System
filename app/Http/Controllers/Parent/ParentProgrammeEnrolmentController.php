@@ -1,11 +1,16 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Parent;
+
+use App\Http\Controllers\Controller;
 
 use App\Models\Programme;
 use App\Models\ProgrammeEnrolment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Notifications\SystemNotification;
+use App\Models\User;
+use App\Models\Student;
 
 class ParentProgrammeEnrolmentController extends Controller
 {
@@ -63,7 +68,12 @@ class ParentProgrammeEnrolmentController extends Controller
             403
         );
 
-        DB::transaction(function () use ($programme, $data) {
+        $student = $guardian->students()
+        ->where('students.id', $data['student_id'])
+        ->firstOrFail();
+
+        
+        $enrolment = DB::transaction(function () use ($programme, $data, $guardian) {
             $lockedProgramme = Programme::whereKey($programme->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -79,16 +89,36 @@ class ParentProgrammeEnrolmentController extends Controller
                 'This programme is no longer accepting enrolments.'
             );
 
-            $enrolment = ProgrammeEnrolment::where(
-                'programme_id', $lockedProgramme->id
-            )->where('student_id', $data['student_id'])
+            // Revalidate that the student is still active and belongs to this guardian.
+            $student = Student::whereKey($data['student_id'])
+                ->where('status', 'active')
+                ->whereHas('guardians', function ($query) use ($guardian) {
+                    $query->where('guardians.id', $guardian->id);
+                })
                 ->lockForUpdate()
                 ->first();
 
+            if (!$student) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'student_id' => 'This student is no longer available for enrolment.',
+                ]);
+            }
+
+            // Check for an existing enrolment.
+            $enrolment = ProgrammeEnrolment::where(
+                'programme_id', $lockedProgramme->id
+            )
+                ->where('student_id', $data['student_id'])
+                ->lockForUpdate()
+                ->first();
+
+            // Count confirmed and completed enrolments.
             $confirmedCount = ProgrammeEnrolment::where(
                 'programme_id', $lockedProgramme->id
-            )->whereIn('status', ['confirmed', 'completed'])->count();
-            
+            )
+                ->whereIn('status', ['confirmed', 'completed'])
+                ->count();
+
             if (
                 $lockedProgramme->capacity !== null
                 && $confirmedCount >= $lockedProgramme->capacity
@@ -107,21 +137,10 @@ class ParentProgrammeEnrolmentController extends Controller
                     'notes' => $data['notes'] ?? null,
                 ]);
 
-                return;
+                return $enrolment;
             }
 
-            // $confirmedCount = ProgrammeEnrolment::where(
-            //     'programme_id', $lockedProgramme->id
-            // )->whereIn('status', ['confirmed', 'completed'])->count();
-            
-            // if (
-            //     $lockedProgramme->capacity !== null
-            //     && $confirmedCount >= $lockedProgramme->capacity
-            // ) {
-            //     abort(422, 'This programme is currently full.');
-            // }
-
-            ProgrammeEnrolment::create([
+            return ProgrammeEnrolment::create([
                 'programme_id' => $lockedProgramme->id,
                 'student_id' => $data['student_id'],
                 'status' => 'pending',
@@ -129,6 +148,39 @@ class ParentProgrammeEnrolmentController extends Controller
                 'notes' => $data['notes'] ?? null,
             ]);
         });
+
+
+        // Notify the parent after the enrolment transaction succeeds.
+        $programmeTitle = $programme->title ?? $programme->name ?? 'the programme';
+
+        auth()->user()->notify(new SystemNotification(
+            title: 'Programme Enrolment Submitted',
+            message: 'Your enrolment request for '
+                . $student->first_name . ' ' . $student->last_name
+                . ' in ' . $programmeTitle
+                . ' has been submitted successfully and is awaiting manager approval.',
+            url: route('parent.programmes.index', [], false),
+            type: 'programme'
+        ));
+
+
+        // Notify all managers about the new programme enrolment.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'New Programme Enrolment Request',
+                message: 'A new enrolment request has been submitted for '
+                    . $student->first_name . ' ' . $student->last_name
+                    . ' in ' . $programmeTitle
+                    . '. It is awaiting your approval.',
+                url: route('manager.programmes.index', [], false),
+                type: 'programme'
+            ));
+        }
+
 
         return redirect()->route('parent.programmes.index')
             ->with('success', 'Your enrolment request has been submitted for approval.');

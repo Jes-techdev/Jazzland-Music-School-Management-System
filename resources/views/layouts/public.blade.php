@@ -63,6 +63,26 @@
                             <a class="nav-link" href="{{ route('parent.appointments.index') }}">
                                 My Lesson Requests
                             </a>
+
+
+                            <a class="nav-link d-flex align-items-center"
+                            href="{{ route('parent.notifications') }}">
+                                <i class="bi bi-bell me-1"></i>
+                                Notifications
+
+                                @php
+                                    $unreadNotificationCount = auth()->user()
+                                        ->unreadNotifications()
+                                        ->count();
+                                @endphp
+
+                                @if($unreadNotificationCount > 0)
+                                    <span class="badge bg-danger rounded-pill ms-1">
+                                        {{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}
+                                    </span>
+                                @endif
+                            </a>
+
                         @endif
 
                         <form method="POST" action="{{ route('logout') }}" class="d-inline">

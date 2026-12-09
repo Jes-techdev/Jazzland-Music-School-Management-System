@@ -1,19 +1,26 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+
 use App\Http\Controllers\Manager\StudentController;
 use App\Http\Controllers\Manager\GuardianController;
+
 use App\Http\Controllers\Manager\InstructorController;
 use App\Http\Controllers\Manager\InstructorAvailabilityController;
 use App\Http\Controllers\Instructor\InstructorDashboardController;
+
 use App\Http\Controllers\Manager\CourseController;
 use App\Http\Controllers\Manager\ProgrammeSessionController;
 use App\Http\Controllers\Manager\ProgrammeEnrolmentController;
 use App\Http\Controllers\Manager\AppointmentController;
 use App\Http\Controllers\PublicBookingController;
-use App\Http\Controllers\ParentPortalController;
-use App\Http\Controllers\ParentProgrammeEnrolmentController;
-use App\Http\Controllers\ParentAppointmentController;
+
+use App\Http\Controllers\Parent\ParentPortalController;
+use App\Http\Controllers\Parent\ParentProgrammeEnrolmentController;
+use App\Http\Controllers\Parent\ParentAppointmentController;
+use App\Http\Controllers\Parent\ParentNotificationController;
+
+use App\Http\Controllers\Manager\ManagerNotificationController;
 
 // Route::get('/', function(){
 //     return view('welcome');
@@ -162,7 +169,18 @@ Route::middleware(['auth', 'role:manager'])
         Route::patch('appointments/{appointment}/status', [AppointmentController::class, 'updateStatus'])
             ->name('appointments.status');
 
-        
+        // Manager Notifications
+        Route::get('/notifications', [ManagerNotificationController::class, 'index'])
+        ->name('notifications');
+
+        Route::get('/notifications/{notificationId}/open', [ManagerNotificationController::class, 'open'])
+        ->name('notifications.open');
+
+        Route::post('/notifications/{notificationId}/read', [ManagerNotificationController::class, 'markAsRead'])
+        ->name('notifications.read');
+
+        Route::post('/notifications/read-all', [ManagerNotificationController::class, 'markAllAsRead'])
+        ->name('notifications.readAll');
 
 });
 
@@ -341,6 +359,19 @@ Route::middleware(['auth', 'role:parent'])
 
         Route::put('/profile/password', [ParentPortalController::class, 'updatePassword'])
             ->name('profile.password');
+
+        
+        Route::get('/notifications', [ParentNotificationController::class, 'index'])
+        ->name('notifications');
+        
+        Route::get('/notifications/{notificationId}/open', [ParentNotificationController::class, 'open'])
+            ->name('notifications.open');
+        
+        Route::post('/notifications/{notificationId}/read', [ParentNotificationController::class, 'markAsRead'])
+            ->name('notifications.read');
+        
+        Route::post('/notifications/read-all', [ParentNotificationController::class, 'markAllAsRead'])
+            ->name('notifications.readAll');
 });
 
 

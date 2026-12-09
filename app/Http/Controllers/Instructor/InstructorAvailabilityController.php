@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\InstructorAvailability;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 
 class InstructorAvailabilityController extends Controller
 {
@@ -62,6 +64,40 @@ class InstructorAvailabilityController extends Controller
 
         $instructor->availabilities()->create($validated);
 
+        // Notify all managers about the new instructor availability.
+        $dayNames = [
+            'Sunday',
+            'Monday',
+            'Tuesday',
+            'Wednesday',
+            'Thursday',
+            'Friday',
+            'Saturday',
+        ];
+
+        $instructorName = auth()->user()->name;
+        $dayName = $dayNames[$validated['day_of_week']];
+
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'Instructor Availability Added',
+                message: $instructorName
+                    . ' has added availability for '
+                    . $dayName
+                    . ' from '
+                    . $validated['start_time']
+                    . ' to '
+                    . $validated['end_time']
+                    . '.',
+                url: '/manager/instructors',
+                type: 'availability'
+            ));
+        }
+
         return back()->with('success', 'Your availability has been added successfully.');
     }
 
@@ -88,8 +124,8 @@ class InstructorAvailabilityController extends Controller
             ->where('appointments.status', 'confirmed')
             ->where('appointments.start_at', '>', now())
             ->whereRaw('DAYOFWEEK(appointments.start_at) - 1 = ?', [$dayOfWeek])
-            ->whereTime('appointments.start_at', '>=', $availability->start_time)
-            ->whereTime('appointments.end_at', '<=', $availability->end_time)
+            ->whereTime('appointments.start_at', '<', $availability->end_time)
+            ->whereTime('appointments.end_at', '>', $availability->start_time)
             ->exists();
 
         if ($hasConfirmedLessons) {
@@ -99,7 +135,44 @@ class InstructorAvailabilityController extends Controller
             );
         }
 
+        // Save availability details before deleting the record.
+        $dayNames = [
+            'Sunday',
+            'Monday',
+            'Tuesday',
+            'Wednesday',
+            'Thursday',
+            'Friday',
+            'Saturday',
+        ];
+
+        $instructorName = auth()->user()->name;
+        $dayName = $dayNames[$availability->day_of_week];
+        $startTime = $availability->start_time;
+        $endTime = $availability->end_time;
+
         $availability->delete();
+
+        // Notify all managers about the removed availability.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'Instructor Availability Removed',
+                message: $instructorName
+                    . ' has removed availability for '
+                    . $dayName
+                    . ' from '
+                    . $startTime
+                    . ' to '
+                    . $endTime
+                    . '.',
+                url: '/manager/instructors',
+                type: 'availability'
+            ));
+        }
 
         return back()->with(
             'success',

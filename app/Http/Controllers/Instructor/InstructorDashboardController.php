@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 
 class InstructorDashboardController extends Controller
 {
@@ -121,24 +123,13 @@ class InstructorDashboardController extends Controller
         ));
     }
 
+    
     public function saveAttendance(Request $request, $appointmentId)
     {
         $instructor = auth()->user()->instructor;
 
         if (!$instructor) {
             abort(403, 'No instructor profile is linked to this account.');
-        }
-
-        $lesson = $instructor->appointments()
-            ->with('students')
-            ->findOrFail($appointmentId);
-
-        if ($lesson->status !== 'confirmed') {
-            abort(403, 'Attendance can only be updated for confirmed lessons.');
-        }
-
-        if (now()->lt($lesson->start_at)) {
-            abort(403, 'Attendance can only be recorded once the lesson has started.');
         }
 
         $validated = $request->validate([
@@ -149,79 +140,143 @@ class InstructorDashboardController extends Controller
 
         $attendance = $validated['attendance'];
 
-        // Ensure attendance has been submitted for every assigned student.
-        foreach ($lesson->students as $student) {
-            if (!array_key_exists($student->id, $attendance)) {
-                throw ValidationException::withMessages([
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $instructor,
+            $appointmentId,
+            $attendance
+        ) {
+            // Lock the appointment and verify instructor assignment.
+            $lesson = $instructor->appointments()
+                ->whereKey($appointmentId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lesson->status !== 'confirmed') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'attendance' => 'Attendance can only be updated for confirmed lessons.',
+                ]);
+            }
+
+            if (now()->lt($lesson->start_at)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'attendance' => 'Attendance can only be recorded once the lesson has started.',
+                ]);
+            }
+
+            $lesson->load('students');
+
+            $assignedStudentIds = $lesson->students
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $submittedStudentIds = array_map(
+                'intval',
+                array_keys($attendance)
+            );
+
+            // Ensure every assigned student has an attendance entry.
+            $missingStudents = array_diff(
+                $assignedStudentIds,
+                $submittedStudentIds
+            );
+
+            if (!empty($missingStudents)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
                     'attendance' => 'Please record attendance for every student.',
                 ]);
             }
-        }
 
-        foreach ($lesson->students as $student) {
-            $studentAttendance = $attendance[$student->id];
+            // Reject attendance entries for students not assigned to this lesson.
+            $unexpectedStudents = array_diff(
+                $submittedStudentIds,
+                $assignedStudentIds
+            );
 
-            $lesson->students()->updateExistingPivot($student->id, [
-                'attendance_status' => $studentAttendance['status'],
-                'attendance_notes' => $studentAttendance['notes'] ?? null,
-                'attendance_marked_at' => now(),
-                'attendance_marked_by' => auth()->id(),
-            ]);
-        }
+            if (!empty($unexpectedStudents)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'attendance' => 'Attendance contains students who are not assigned to this lesson.',
+                ]);
+            }
+
+            // Save all attendance records.
+            foreach ($lesson->students as $student) {
+                $studentAttendance = $attendance[$student->id];
+
+                $lesson->students()->updateExistingPivot($student->id, [
+                    'attendance_status' => $studentAttendance['status'],
+                    'attendance_notes' => $studentAttendance['notes'] ?? null,
+                    'attendance_marked_at' => now(),
+                    'attendance_marked_by' => auth()->id(),
+                ]);
+            }
+        });
 
         return redirect()
-            ->route('instructor.lessons.show', $lesson->id)
+            ->route('instructor.lessons.show', $appointmentId)
             ->with('success', 'Student attendance has been saved successfully.');
     }
+
+
+    
 
     public function completeLesson($appointmentId)
     {
         $instructor = auth()->user()->instructor;
-
+    
         if (!$instructor) {
             abort(403, 'No instructor profile is linked to this account.');
         }
-
-        $lesson = $instructor->appointments()
-            ->with('students')
-            ->findOrFail($appointmentId);
-
-        if ($lesson->status !== 'confirmed') {
-            return back()->with(
-                'error',
-                'Only confirmed lessons can be marked as completed.'
-            );
-        }
-
-        if (now()->lt($lesson->end_at)) {
-            return back()->with(
-                'error',
-                'A lesson can only be completed after its scheduled end time.'
-            );
-        }
-
-        $unrecordedStudents = $lesson->students->filter(function ($student) {
-            return !in_array(
-                $student->pivot->attendance_status,
-                ['present', 'absent'],
-                true
-            );
-        });
-
-        if ($unrecordedStudents->isNotEmpty()) {
-            return back()->with(
-                'error',
-                'Please record attendance for every assigned student before completing this lesson.'
-            );
-        }
-
-        \Illuminate\Support\Facades\DB::transaction(function () use ($lesson) {
+    
+        $lesson = \Illuminate\Support\Facades\DB::transaction(function () use (
+            $instructor,
+            $appointmentId
+        ) {
+            // Lock the appointment and verify instructor assignment.
+            $lesson = $instructor->appointments()
+                ->whereKey($appointmentId)
+                ->lockForUpdate()
+                ->firstOrFail();
+    
+            if ($lesson->status !== 'confirmed') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'lesson' => 'Only confirmed lessons can be marked as completed.',
+                ]);
+            }
+    
+            if (now()->lt($lesson->end_at)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'lesson' => 'A lesson can only be completed after its scheduled end time.',
+                ]);
+            }
+    
+            // Load students, guardian accounts and course.
+            $lesson->load([
+                'students.guardians.user',
+                'course',
+            ]);
+    
+            // Ensure attendance has been recorded for every assigned student.
+            $unrecordedStudents = $lesson->students->filter(function ($student) {
+                return !in_array(
+                    $student->pivot->attendance_status,
+                    ['present', 'absent'],
+                    true
+                );
+            });
+    
+            if ($unrecordedStudents->isNotEmpty()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'attendance' => 'Please record attendance for every assigned student before completing this lesson.',
+                ]);
+            }
+    
             $oldStatus = $lesson->status;
-
+    
             $lesson->update([
                 'status' => 'completed',
             ]);
-
+    
             $lesson->history()->create([
                 'user_id' => auth()->id(),
                 'action' => 'lesson_completed',
@@ -229,12 +284,79 @@ class InstructorDashboardController extends Controller
                 'new_status' => 'completed',
                 'notes' => 'Lesson marked as completed by the instructor.',
             ]);
+    
+            return $lesson;
         });
-
+    
+        // Notifications are sent only after the transaction commits.
+    
+        // Notify all managers.
+        $managers = User::whereHas('role', function ($query) {
+            $query->where('name', 'manager');
+        })->get();
+    
+        $instructorName = $instructor->first_name . ' ' . $instructor->last_name;
+        $courseName = $lesson->course->name ?? 'a lesson';
+    
+        foreach ($managers as $manager) {
+            $manager->notify(new SystemNotification(
+                title: 'Lesson Completed',
+                message: $instructorName . ' has marked '
+                    . $courseName . ' as completed on '
+                    . $lesson->start_at->format('d M Y, h:i A') . '.',
+                url: route('manager.appointments.index', [], false),
+                type: 'appointment'
+            ));
+        }
+    
+        // Group students by their primary guardian to avoid duplicate notifications.
+        $parentNotifications = [];
+    
+        foreach ($lesson->students as $student) {
+            $primaryGuardian = $student->guardians
+                ->firstWhere('pivot.is_primary', true);
+    
+            $parent = $primaryGuardian?->user;
+    
+            if (!$parent) {
+                continue;
+            }
+    
+            $parentNotifications[$parent->id] ??= [
+                'user' => $parent,
+                'children' => [],
+            ];
+    
+            $parentNotifications[$parent->id]['children'][] =
+                trim($student->first_name . ' ' . $student->last_name);
+        }
+    
+        foreach ($parentNotifications as $notificationData) {
+            $parent = $notificationData['user'];
+    
+            $childrenNames = implode(
+                ', ',
+                array_unique($notificationData['children'])
+            );
+    
+            $parent->notify(new SystemNotification(
+                title: 'Lesson Completed',
+                message: 'The lesson for '
+                    . $childrenNames
+                    . ' in ' . $courseName
+                    . ' was completed on '
+                    . $lesson->start_at->format('d M Y, h:i A') . '.',
+                url: null,
+                type: 'appointment'
+            ));
+        }
+    
         return redirect()
             ->route('instructor.lessons.show', $lesson->id)
             ->with('success', 'Lesson has been marked as completed successfully.');
     }
+    
+
 
     public function attendanceHistory()
     {
