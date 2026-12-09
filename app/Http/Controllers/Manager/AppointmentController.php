@@ -80,7 +80,14 @@ class AppointmentController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        return view('manager.appointments.index', compact('appointments'));
+        $pendingRequestsCount = Appointment::where('status', 'pending')
+            ->whereNotNull('requested_by')
+            ->count();
+
+        return view('manager.appointments.index', compact(
+            'appointments',
+            'pendingRequestsCount'
+        ));
     }
 
     public function create()
@@ -357,7 +364,10 @@ class AppointmentController extends Controller
             'course',
             'students',
             'instructors',
-            'history.user',
+            'requester',
+            'history' => function ($query) {
+                $query->with('user')->latest();
+            },
         ]);
 
         return view('manager.appointments.show', compact('appointment'));

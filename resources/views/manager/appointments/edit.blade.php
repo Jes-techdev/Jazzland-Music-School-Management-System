@@ -51,6 +51,12 @@
                             Group
                         </option>
                     </select>
+
+                    <small class="text-muted">
+                        <strong>Individual:</strong> A lesson for one student.
+                        <br>
+                        <strong>Group:</strong> A lesson that can accommodate multiple students.
+                    </small>
                 </div>
 
                 <div class="col-md-6 mb-3">
@@ -72,12 +78,18 @@
                 </div>
 
                 <div class="col-md-6 mb-3">
-                    <label class="form-label">Capacity</label>
+                    <label class="form-label">Group Capacity</label>
                     <input type="number"
-                           name="capacity"
-                           class="form-control"
-                           min="1"
-                           value="{{ old('capacity', $appointment->capacity) }}">
+                        name="capacity"
+                        class="form-control"
+                        min="1"
+                        value="{{ old('capacity', $appointment->capacity) }}"
+                        placeholder="Leave blank to use course default">
+
+                    <small class="text-muted">
+                        Capacity applies to group lessons. Individual lessons automatically
+                        have capacity 1. Leave blank to use the course's default group capacity.
+                    </small>
                 </div>
 
                 <div class="col-md-6 mb-3">
@@ -94,9 +106,11 @@
 
                     <div class="border rounded p-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <small class="text-muted">
-                                Select one or more students
-                            </small>
+                        <small class="text-muted">
+                            Individual: select exactly one student.
+                            <br>
+                            Group: select one or more students.
+                        </small>
 
                             <small class="text-primary" id="student-count">
                                 0 selected
@@ -141,9 +155,10 @@
 
                     <div class="border rounded p-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <small class="text-muted">
-                                Select one or more instructors
-                            </small>
+                        <small class="text-muted">
+                            Select one or more instructors. All selected instructors must be
+                            qualified and available for the appointment.
+                        </small>
 
                             <small class="text-primary" id="instructor-count">
                                 0 selected

@@ -1,4 +1,3 @@
-
 @extends('layouts.dashboard')
 
 @section('title', 'Booking Requests')
@@ -112,8 +111,8 @@
                                                 {{ $instructor->last_name }}
                                             </div>
                                         @empty
-                                            <span class="text-warning">
-                                                Not assigned
+                                            <span class="badge bg-warning text-dark">
+                                                Awaiting assignment
                                             </span>
                                         @endforelse
                                     </td>
@@ -123,6 +122,22 @@
 
                                         <div class="small text-muted">
                                             {{ $appointment->created_at->format('h:i A') }}
+                                        </div>
+
+                                        <div class="mt-1">
+                                            @if($appointment->created_at->lt(now()->subDays(3)))
+                                                <span class="badge bg-danger">
+                                                    Waiting {{ $appointment->created_at->diffForHumans(null, true) }}
+                                                </span>
+                                            @elseif($appointment->created_at->lt(now()->subDay()))
+                                                <span class="badge bg-warning text-dark">
+                                                    Waiting {{ $appointment->created_at->diffForHumans(null, true) }}
+                                                </span>
+                                            @else
+                                                <span class="badge bg-light text-dark border">
+                                                    Recent request
+                                                </span>
+                                            @endif
                                         </div>
                                     </td>
 

@@ -1,4 +1,3 @@
-
 @extends('layouts.dashboard')
 
 @section('content')
@@ -9,10 +8,26 @@
         <p class="text-muted mb-0">Manage individual and group lessons.</p>
     </div>
 
-    <a href="{{ route('manager.appointments.create') }}"
-       class="btn btn-primary">
-        <i class="bi bi-plus-circle"></i> New Appointment
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+
+        <a href="{{ route('manager.appointments.requests') }}"
+           class="btn btn-outline-warning">
+            <i class="bi bi-inbox"></i>
+            Pending Requests
+
+            @if($pendingRequestsCount > 0)
+                <span class="badge bg-danger ms-1">
+                    {{ $pendingRequestsCount }}
+                </span>
+            @endif
+        </a>
+
+        <a href="{{ route('manager.appointments.create') }}"
+           class="btn btn-primary">
+            <i class="bi bi-plus-circle"></i> New Appointment
+        </a>
+
+    </div>
 </div>
 
 @if(session('success'))
