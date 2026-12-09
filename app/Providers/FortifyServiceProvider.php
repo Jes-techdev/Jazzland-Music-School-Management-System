@@ -37,20 +37,36 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
+        
         Fortify::authenticateUsing(function (Request $request) {
 
             $login = trim($request->input('login'));
-        
+
             $user = User::where('email', $login)
                 ->orWhere('username', $login)
                 ->first();
-        
-            if ($user && Hash::check($request->password, $user->password)) {
-                return $user;
+
+            if (!$user || !Hash::check($request->password, $user->password)) {
+                return null;
             }
-        
-            return null;
+
+            // Students must have an active portal account.
+            if ($user->role?->name === 'student') {
+
+                $student = $user->student;
+
+                if (!$student || $student->account_status !== 'active') {
+                    return null;
+                }
+
+                if ($student->status !== 'active') {
+                    return null;
+                }
+            }
+
+            return $user;
         });
+
 
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());

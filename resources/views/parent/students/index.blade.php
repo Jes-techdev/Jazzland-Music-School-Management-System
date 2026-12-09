@@ -52,8 +52,13 @@
 
                             <td>
                                 <a href="{{ route('parent.students.edit', $student) }}"
-                                   class="btn btn-sm btn-outline-primary">
+                                class="btn btn-sm btn-outline-primary">
                                     Edit
+                                </a>
+
+                                <a href="{{ route('parent.students.consents', $student) }}"
+                                class="btn btn-sm btn-outline-success">
+                                    Consents
                                 </a>
                             </td>
                         </tr>

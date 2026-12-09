@@ -17,6 +17,7 @@ class Student extends Model
         'date_of_birth',
         'gender',
         'status',
+        'account_status',
     ];
 
     public function user(): BelongsTo

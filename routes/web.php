@@ -58,8 +58,15 @@ Route::middleware(['auth', 'role:manager'])
 
         Route::view('/dashboard', 'dashboards.manager')
             ->name('dashboard');
+
         Route::resource('students', StudentController::class)
-        ->except(['destroy']);
+            ->except(['destroy']);
+
+        Route::post('/students/{student}/consents', [StudentController::class, 'storeConsent'])
+            ->name('students.consents.store');
+
+        Route::post('/students/{student}/consents/{consent}/withdraw', [StudentController::class, 'withdrawConsent'])
+            ->name('students.consents.withdraw');
 
         Route::resource('guardians', GuardianController::class)
         ->except(['destroy']);
@@ -324,6 +331,15 @@ Route::middleware(['auth', 'role:parent'])
 
         Route::put('/students/{student}', [ParentPortalController::class, 'updateStudent'])
             ->name('students.update');
+
+        Route::get('/students/{student}/consents', [ParentPortalController::class, 'studentConsents'])
+            ->name('students.consents');
+
+        Route::post('/students/{student}/consents', [ParentPortalController::class, 'storeStudentConsent'])
+            ->name('students.consents.store');
+
+        Route::post('/students/{student}/consents/{consent}/withdraw', [ParentPortalController::class, 'withdrawStudentConsent'])
+            ->name('students.consents.withdraw');
         
         Route::get('/programmes', [
             ParentProgrammeEnrolmentController::class, 'index'

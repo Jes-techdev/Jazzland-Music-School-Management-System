@@ -17,6 +17,10 @@ class StudentConsent extends Model
         'consent_version',
         'decided_at',
         'withdrawn_at',
+        'withdrawn_by_user_id',
+        'withdrawal_method',
+        'withdrawal_evidence_reference',
+        'withdrawal_notes',
         'method',
         'evidence_reference',
         'notes',
@@ -55,5 +59,10 @@ class StudentConsent extends Model
             User::class,
             'recorded_by_user_id'
         );
+    }
+
+    public function withdrawnByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'withdrawn_by_user_id');
     }
 }

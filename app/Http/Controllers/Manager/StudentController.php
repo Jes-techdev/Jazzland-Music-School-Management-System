@@ -5,6 +5,11 @@ namespace App\Http\Controllers\Manager;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use Illuminate\Http\Request;
+use App\Services\StudentConsentService;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use App\Models\StudentConsent;
 
 class StudentController extends Controller
 {
@@ -39,12 +44,156 @@ class StudentController extends Controller
             ->with('success', 'Student registered successfully.');
     }
 
+    
     public function show(Student $student)
     {
-        $student->load('guardians');
+        $student->load([
+            'guardians',
+            'consents' => function ($query) {
+                $query->with([
+                    'guardian',
+                    'consentedByUser',
+                    'recordedByUser',
+                    'withdrawnByUser',
+                ])->latest('decided_at');
+            },
+        ]);
 
-        return view('manager.students.show', compact('student'));
+        $consentTypes = config('student_consents.types', []);
+
+        return view('manager.students.show', compact(
+            'student',
+            'consentTypes'
+        ));
     }
+
+
+    public function storeConsent(
+        Request $request,
+        Student $student,
+        StudentConsentService $consentService
+    ) {
+        $validated = $request->validate([
+            'consent_type' => [
+                'required',
+                'string',
+                Rule::in(array_keys(config('student_consents.types', []))),
+            ],
+            'status' => [
+                'required',
+                'string',
+                Rule::in(['granted', 'declined']),
+            ],
+            'consent_version' => ['required', 'string', 'max:30'],
+            'method' => [
+                'required',
+                'string',
+                Rule::in(['paper_form', 'in_person']),
+            ],
+            'guardian_id' => ['nullable', 'integer', 'exists:guardians,id'],
+            'evidence_reference' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        if (!$student->date_of_birth) {
+            throw ValidationException::withMessages([
+                'date_of_birth' => 'A date of birth is required before recording consent.',
+            ]);
+        }
+
+        $isAdult = Carbon::parse($student->date_of_birth)->age >= 18;
+
+        if ($isAdult) {
+            if (!empty($validated['guardian_id'])) {
+                throw ValidationException::withMessages([
+                    'guardian_id' => 'An adult student must give their own consent.',
+                ]);
+            }
+
+            $consentedByType = 'student';
+            $guardian = null;
+            $consentedByUser = null;
+        } else {
+            if (empty($validated['guardian_id'])) {
+                throw ValidationException::withMessages([
+                    'guardian_id' => 'Please select a linked guardian to give consent for this student.',
+                ]);
+            }
+
+            $guardian = $student->guardians()
+                ->where('guardians.id', $validated['guardian_id'])
+                ->first();
+
+            if (!$guardian) {
+                throw ValidationException::withMessages([
+                    'guardian_id' => 'The selected guardian is not linked to this student.',
+                ]);
+            }
+
+            $consentedByType = 'guardian';
+            $consentedByUser = $guardian->user;
+        }
+
+        $consentService->recordDecision(
+            $student,
+            $validated,
+            $consentedByType,
+            $guardian,
+            $consentedByUser,
+            $request->user()
+        );
+
+        return redirect()
+            ->route('manager.students.show', $student)
+            ->with('success', 'Consent decision recorded successfully.');
+    }
+
+    public function withdrawConsent(
+        Request $request,
+        Student $student,
+        StudentConsent $consent,
+        StudentConsentService $consentService
+    ) {
+        // Ensure this consent belongs to the student in the URL.
+        if ((int) $consent->student_id !== (int) $student->id) {
+            abort(404);
+        }
+    
+        $validated = $request->validate([
+            'withdrawal_method' => [
+                'required',
+                'string',
+                \Illuminate\Validation\Rule::in([
+                    'paper_form',
+                    'in_person',
+                ]),
+            ],
+            'withdrawal_notes' => [
+                'required',
+                'string',
+                'max:5000',
+            ],
+            'withdrawal_evidence_reference' => [
+                'nullable',
+                'string',
+                'max:255',
+            ],
+        ]);
+    
+        $consentService->withdrawConsent(
+            $consent,
+            $request->user(),
+            $validated['withdrawal_method'],
+            $validated['withdrawal_notes'],
+            $validated['withdrawal_evidence_reference'] ?? null
+        );
+    
+        return redirect()
+            ->route('manager.students.show', $student)
+            ->with('success', 'Consent withdrawal recorded successfully.');
+    }
+
+
 
     public function edit(Student $student)
     {

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Carbon;
 
 class StudentConsentService
 {
@@ -101,9 +102,24 @@ class StudentConsentService
             $lockedStudent = Student::whereKey($student->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            
+            // A date of birth is required to determine who may give consent.
+            if (!$lockedStudent->date_of_birth) {
+                throw ValidationException::withMessages([
+                    'date_of_birth' => 'A date of birth is required before recording consent.',
+                ]);
+            }
+
+            // Determine whether the student is legally an adult.
+            $isAdult = Carbon::parse($lockedStudent->date_of_birth)->age >= 18;
 
             // Guardian consent must identify a linked guardian.
             if ($consentedByType === 'guardian') {
+                if ($isAdult) {
+                    throw ValidationException::withMessages([
+                        'consented_by_type' => 'An adult student must give their own consent.',
+                    ]);
+                }
 
                 if (!$guardian) {
                     throw ValidationException::withMessages([
@@ -129,10 +145,21 @@ class StudentConsentService
                         'consented_by_user_id' => 'The user is not associated with the selected guardian.',
                     ]);
                 }
+
+                if ($consentedByUser && $consentedByUser->role?->name !== 'parent') {
+                    throw ValidationException::withMessages([
+                        'consented_by_user_id' => 'Only a parent account can give guardian consent.',
+                    ]);
+                }
             }
 
             // Student consent must not identify a guardian.
             if ($consentedByType === 'student') {
+                if (!$isAdult) {
+                    throw ValidationException::withMessages([
+                        'consented_by_type' => 'A guardian must give consent for a student under 18.',
+                    ]);
+                }
 
                 if ($guardian !== null) {
                     throw ValidationException::withMessages([
@@ -148,6 +175,13 @@ class StudentConsentService
                         'consented_by_user_id' => 'The user is not associated with the selected student.',
                     ]);
                 }
+
+                if ($consentedByUser && $consentedByUser->role?->name !== 'student') {
+                    throw ValidationException::withMessages([
+                        'consented_by_user_id' => 'Only a student account can give student consent.',
+                    ]);
+                }
+
             }
 
             // Portal decisions must be made through the corresponding account.
@@ -161,6 +195,11 @@ class StudentConsentService
                         'method' => 'Parent portal consent must be given by an authenticated guardian.',
                     ]);
                 }
+                if ($consentedByUser->role?->name !== 'parent') {
+                    throw ValidationException::withMessages([
+                        'consented_by_user_id' => 'Only a parent account can submit parent-portal consent.',
+                    ]);
+                }
             }
 
             if ($validated['method'] === 'student_portal') {
@@ -172,6 +211,11 @@ class StudentConsentService
                         'method' => 'Student portal consent must be given by the authenticated student.',
                     ]);
                 }
+                if ($consentedByUser->role?->name !== 'student') {
+                    throw ValidationException::withMessages([
+                        'consented_by_user_id' => 'Only a student account can submit student-portal consent.',
+                    ]);
+                }
             }
 
             // Offline decisions must be entered by an identified staff member.
@@ -181,6 +225,15 @@ class StudentConsentService
             ) {
                 throw ValidationException::withMessages([
                     'recorded_by_user_id' => 'A staff member must be identified when recording offline consent.',
+                ]);
+            }
+
+            if (
+                in_array($validated['method'], ['paper_form', 'in_person'], true)
+                && $recordedByUser->role?->name !== 'manager'
+            ) {
+                throw ValidationException::withMessages([
+                    'recorded_by_user_id' => 'Only an authorised manager can record offline consent.',
                 ]);
             }
 
@@ -202,16 +255,159 @@ class StudentConsentService
         });
     }
 
+
+    /**
+     * Ensure the latest student-account consent is valid.
+     */
+    public function assertStudentAccountConsent(Student $student): StudentConsent
+    {
+        if (!$student->date_of_birth) {
+            throw ValidationException::withMessages([
+                'date_of_birth' => 'A date of birth is required before creating a student account.',
+            ]);
+        }
+
+        $isAdult = Carbon::parse($student->date_of_birth)->age >= 18;
+
+        // Retrieve the latest student-account consent decision.
+        $consent = StudentConsent::with([
+            'guardian',
+            'consentedByUser.role',
+            'recordedByUser.role',
+        ])
+            ->where('student_id', $student->id)
+            ->where('consent_type', 'student_account')
+            ->orderByDesc('decided_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (
+            !$consent ||
+            $consent->status !== 'granted' ||
+            $consent->withdrawn_at !== null
+        ) {
+            throw ValidationException::withMessages([
+                'consent' => 'Valid student-account consent must be granted before creating this account.',
+            ]);
+        }
+
+        // Verify guardian consent for students under 18.
+        if (!$isAdult) {
+            if (
+                $consent->consented_by_type !== 'guardian' ||
+                !$consent->guardian_id ||
+                !$student->guardians()
+                    ->where('guardians.id', $consent->guardian_id)
+                    ->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'consent' => 'Valid consent from a currently linked guardian is required.',
+                ]);
+            }
+
+            $guardian = $consent->guardian;
+
+            if ($consent->method === 'parent_portal') {
+                if (
+                    !$guardian ||
+                    !$guardian->user_id ||
+                    (int) $consent->consented_by_user_id !== (int) $guardian->user_id ||
+                    $consent->consentedByUser?->role?->name !== 'parent'
+                ) {
+                    throw ValidationException::withMessages([
+                        'consent' => 'The guardian portal consent could not be verified.',
+                    ]);
+                }
+            } elseif (in_array($consent->method, ['paper_form', 'in_person'], true)) {
+                if ($consent->recordedByUser?->role?->name !== 'manager') {
+                    throw ValidationException::withMessages([
+                        'consent' => 'Offline guardian consent must be recorded by a manager.',
+                    ]);
+                }
+
+                if (
+                    !$guardian ||
+                    (
+                        $consent->consented_by_user_id &&
+                        (int) $consent->consented_by_user_id !== (int) $guardian->user_id
+                    )
+                ) {
+                    throw ValidationException::withMessages([
+                        'consent' => 'The recorded guardian identity does not match the linked guardian.',
+                    ]);
+                }
+            } else {
+                throw ValidationException::withMessages([
+                    'consent' => 'The recorded guardian consent method is invalid.',
+                ]);
+            }
+        }
+
+        // Verify the student's own consent for adults.
+        if ($isAdult) {
+            if (
+                $consent->consented_by_type !== 'student' ||
+                $consent->guardian_id !== null
+            ) {
+                throw ValidationException::withMessages([
+                    'consent' => 'The adult student must provide their own account consent.',
+                ]);
+            }
+
+            if ($consent->method === 'student_portal') {
+                if (
+                    !$student->user_id ||
+                    (int) $consent->consented_by_user_id !== (int) $student->user_id ||
+                    $consent->consentedByUser?->role?->name !== 'student'
+                ) {
+                    throw ValidationException::withMessages([
+                        'consent' => 'The student portal consent could not be verified.',
+                    ]);
+                }
+            } elseif (in_array($consent->method, ['paper_form', 'in_person'], true)) {
+                if ($consent->recordedByUser?->role?->name !== 'manager') {
+                    throw ValidationException::withMessages([
+                        'consent' => 'Offline student consent must be recorded by a manager.',
+                    ]);
+                }
+
+                if (
+                    $consent->consented_by_user_id &&
+                    (int) $consent->consented_by_user_id !== (int) $student->user_id
+                ) {
+                    throw ValidationException::withMessages([
+                        'consent' => 'The recorded student identity does not match the student account.',
+                    ]);
+                }
+            } else {
+                throw ValidationException::withMessages([
+                    'consent' => 'The recorded student consent method is invalid.',
+                ]);
+            }
+        }
+
+        return $consent;
+    }
+
     /**
      * Withdraw a previously granted consent.
      */
     public function withdrawConsent(
-        StudentConsent $consent
+        StudentConsent $consent,
+        User $actor,
+        string $method,
+        string $withdrawalNotes,
+        ?string $withdrawalEvidenceReference = null
     ): StudentConsent {
+        $validated = Validator::make([
+            'withdrawal_notes' => $withdrawalNotes,
+            'withdrawal_evidence_reference' => $withdrawalEvidenceReference,
+        ], [
+            'withdrawal_notes' => ['required', 'string', 'max:5000'],
+            'withdrawal_evidence_reference' => ['nullable', 'string', 'max:255'],
+        ])->validate();
 
-        return DB::transaction(function () use ($consent) {
-
-            $lockedConsent = StudentConsent::whereKey($consent->id)
+        return DB::transaction(function () use ($consent, $actor, $method, $validated) {            $lockedConsent = StudentConsent::whereKey($consent->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -227,11 +423,74 @@ class StudentConsentService
                 ]);
             }
 
+            $student = Student::whereKey($lockedConsent->student_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            
+            $role = $actor->role?->name;
+
+            $allowed = false;
+
+            // A parent may withdraw consent they personally gave
+            // for a minor student linked to their guardian account.
+            if ($role === 'parent' && $method === 'parent_portal') {
+                $guardian = $actor->guardian;
+
+                $allowed = $guardian !== null
+                    && $lockedConsent->consented_by_type === 'guardian'
+                    && (int) $lockedConsent->consented_by_user_id === (int) $actor->id
+                    && (int) $lockedConsent->guardian_id === (int) $guardian->id
+                    && $student->guardians()
+                        ->where('guardians.id', $guardian->id)
+                        ->exists();
+            }
+
+            // An adult student may withdraw their own consent.
+            if ($role === 'student' && $method === 'student_portal') {
+                $allowed = $lockedConsent->consented_by_type === 'student'
+                    && (int) $lockedConsent->consented_by_user_id === (int) $actor->id
+                    && (int) $student->user_id === (int) $actor->id
+                    && $student->date_of_birth !== null
+                    && \Illuminate\Support\Carbon::parse(
+                        $student->date_of_birth
+                    )->age >= 18;
+            }
+
+            // Managers may record an authorised offline withdrawal request.
+            if (
+                $role === 'manager'
+                && in_array($method, ['paper_form', 'in_person'], true)
+            ) {
+                $allowed = true;
+            }
+
+            if (!$allowed) {
+                throw ValidationException::withMessages([
+                    'consent' => 'You are not authorised to withdraw this consent.',
+                ]);
+            }
+
             $lockedConsent->update([
                 'withdrawn_at' => now(),
+                'withdrawn_by_user_id' => $actor->id,
+                'withdrawal_method' => $method,
+                'withdrawal_evidence_reference' => $validated['withdrawal_evidence_reference'] ?? null,
+                'withdrawal_notes' => $validated['withdrawal_notes'],
             ]);
 
-            return $lockedConsent->fresh();
+            // Suspend the student portal account if account consent is withdrawn.
+            if ($lockedConsent->consent_type === 'student_account') {
+                $student->update([
+                    'account_status' => 'suspended',
+                ]);
+            }
+
+            return $lockedConsent->fresh([
+                'withdrawnByUser',
+                'student',
+                'guardian',
+            ]);
         });
     }
+
 }

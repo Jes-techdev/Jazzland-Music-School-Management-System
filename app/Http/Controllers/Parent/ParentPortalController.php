@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Parent;
 
 use App\Http\Controllers\Controller;
 use App\Models\Student;
+use App\Models\StudentConsent;
+use App\Services\StudentConsentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -123,6 +125,137 @@ class ParentPortalController extends Controller
             ->paginate(15);
 
         return view('parent.students.index', compact('students'));
+    }
+
+    public function studentConsents(Student $student)
+    {
+        $guardian = $this->guardian();
+
+        // Ensure this student belongs to the authenticated parent.
+        abort_unless(
+            $guardian->students()
+                ->where('students.id', $student->id)
+                ->exists(),
+            404
+        );
+
+        $consents = $student->consents()
+            ->with([
+                'guardian',
+                'consentedByUser',
+                'recordedByUser',
+                'withdrawnByUser',
+            ])
+            ->orderByDesc('decided_at')
+            ->get();
+
+        return view('parent.students.consents', compact(
+            'student',
+            'consents'
+        ));
+    }
+
+    public function withdrawStudentConsent(
+        Request $request,
+        Student $student,
+        StudentConsent $consent,
+        StudentConsentService $consentService
+    ) {
+        $guardian = $this->guardian();
+    
+        // Confirm that the student belongs to this parent.
+        abort_unless(
+            $guardian->students()
+                ->where('students.id', $student->id)
+                ->exists(),
+            404
+        );
+    
+        // Confirm that this consent belongs to the selected student.
+        abort_unless(
+            $consent->student_id === $student->id,
+            404
+        );
+    
+        $data = $request->validate([
+            'withdrawal_method' => [
+                'required',
+                Rule::in(['parent_portal']),
+            ],
+            'withdrawal_notes' => [
+                'required',
+                'string',
+                'max:5000',
+            ],
+        ]);
+    
+        $consentService->withdrawConsent(
+            $consent,
+            $request->user(),
+            $data['withdrawal_method'],
+            $data['withdrawal_notes']
+        );
+    
+        return redirect()
+            ->route('parent.students.consents', $student)
+            ->with('success', 'Consent withdrawn successfully.');
+    }
+
+    public function storeStudentConsent(
+        Request $request,
+        Student $student,
+        StudentConsentService $consentService
+    ) {
+        $guardian = $this->guardian();
+    
+        // Confirm that this student belongs to the authenticated parent.
+        abort_unless(
+            $guardian->students()
+                ->where('students.id', $student->id)
+                ->exists(),
+            404
+        );
+    
+        // Validate the decision submitted by the parent.
+        $data = $request->validate([
+            'consent_type' => [
+                'required',
+                'string',
+                Rule::in(array_keys(config('student_consents.types', []))),
+            ],
+    
+            'status' => [
+                'required',
+                'string',
+                Rule::in(['granted', 'declined']),
+            ],
+    
+            'notes' => [
+                'nullable',
+                'string',
+                'max:5000',
+            ],
+        ]);
+    
+        // Record the decision through the existing consent service.
+        $consentService->recordDecision(
+            $student,
+            [
+                'consent_type' => $data['consent_type'],
+                'status' => $data['status'],
+                'consent_version' => '1.0',
+                'method' => 'parent_portal',
+                'notes' => $data['notes'] ?? null,
+            ],
+            'guardian',
+            $guardian,
+            $request->user(),
+            null
+        );
+    
+        return redirect()
+            ->route('parent.students.consents', $student)
+            ->with('success', 'Your consent decision has been recorded successfully.');
     }
 
     public function createStudent()

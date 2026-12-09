@@ -49,6 +49,10 @@ class StudentAccountService
                 ]);
             }
 
+            // Verify that valid student-account consent exists.
+            app(StudentConsentService::class)
+                ->assertStudentAccountConsent($lockedStudent);
+
             // Generate the permanent JMS username from the student ID.
             $username = 'JMS-' . str_pad(
                 (string) $lockedStudent->id,
