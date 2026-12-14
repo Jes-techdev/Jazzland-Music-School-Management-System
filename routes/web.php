@@ -25,6 +25,8 @@ use App\Http\Controllers\Manager\ManagerNotificationController;
 use App\Http\Controllers\Student\StudentDashboardController;
 use App\Http\Controllers\Student\MyLessonsController;
 use App\Http\Controllers\Student\MyProgrammesController;
+use App\Http\Controllers\Student\StudentNotificationController;
+use App\Http\Controllers\Student\StudentProfileController;
 
 // Route::get('/', function(){
 //     return view('welcome');
@@ -420,5 +422,26 @@ Route::middleware([
 
     Route::get('/student/programmes', [MyProgrammesController::class, 'index'])
         ->name('student.programmes.index');
+
+    Route::get('/student/notifications', [StudentNotificationController::class, 'index'])
+        ->name('student.notifications');
+    
+    Route::post('/student/notifications/read-all', [StudentNotificationController::class, 'markAllAsRead'])
+        ->name('student.notifications.read-all');
+    
+    Route::get('/student/notifications/{notificationId}/open', [StudentNotificationController::class, 'open'])
+        ->name('student.notifications.open');
+    
+    Route::post('/student/notifications/{notificationId}/read', [StudentNotificationController::class, 'markAsRead'])
+        ->name('student.notifications.read');
+
+    Route::get('/student/profile', [StudentProfileController::class, 'index'])
+        ->name('student.profile');
+
+    Route::put('/student/profile/email', [StudentProfileController::class, 'updateEmail'])
+        ->name('student.profile.email.update');
+
+    Route::put('/student/profile/password', [StudentProfileController::class, 'updatePassword'])
+        ->name('student.profile.password.update');
 
 });
