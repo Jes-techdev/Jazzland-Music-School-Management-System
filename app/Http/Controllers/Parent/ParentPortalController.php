@@ -17,8 +17,6 @@ class ParentPortalController extends Controller
         return auth()->user()->guardian()->firstOrFail();
     }
 
-    
-    
     public function dashboard()
     {
         $guardian = $this->guardian();
@@ -63,8 +61,6 @@ class ParentPortalController extends Controller
             'upcomingLessons'
         ));
     }
-
-
 
     public function profile()
     {

@@ -22,6 +22,9 @@ use App\Http\Controllers\Parent\ParentNotificationController;
 
 use App\Http\Controllers\Manager\ManagerNotificationController;
 
+use App\Http\Controllers\Student\StudentDashboardController;
+use App\Http\Controllers\Student\MyLessonsController;
+
 // Route::get('/', function(){
 //     return view('welcome');
 // });
@@ -68,8 +71,18 @@ Route::middleware(['auth', 'role:manager'])
         Route::post('/students/{student}/consents/{consent}/withdraw', [StudentController::class, 'withdrawConsent'])
             ->name('students.consents.withdraw');
 
+        // Student account management
+        Route::post('/students/{student}/create-account', [StudentController::class, 'createAccount'])
+            ->name('students.create-account');
+
+        Route::get('/students/{student}/account-setup', [StudentController::class, 'showAccountSetup'])
+            ->name('students.account-setup');
+
+        Route::post('/students/{student}/account-setup', [StudentController::class, 'completeAccountSetup'])
+            ->name('students.complete-account-setup');
+
         Route::resource('guardians', GuardianController::class)
-        ->except(['destroy']);
+            ->except(['destroy']);
 
         Route::get('/guardians/{guardian}/students',
             [GuardianController::class, 'editStudents'])
@@ -392,9 +405,16 @@ Route::middleware(['auth', 'role:parent'])
 
 
 
-Route::middleware(['auth', 'role:student'])->group(function () {
+Route::middleware([
+    'auth',
+    'role:student',
+    'student.active',
+])->group(function () {
 
-    Route::view('/student/dashboard', 'dashboards.student')
+    Route::get('/student/dashboard', [StudentDashboardController::class, 'index'])
         ->name('student.dashboard');
+
+    Route::get('/student/lessons', [MyLessonsController::class, 'index'])
+        ->name('student.lessons.index');
 
 });

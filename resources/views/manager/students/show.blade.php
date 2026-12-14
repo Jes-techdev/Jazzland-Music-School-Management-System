@@ -25,7 +25,95 @@
 
     <hr>
 
+    {{-- Student Portal Account --}}
+    <h5 class="fw-bold mb-3">Student Portal Account</h5>
+
+    @if(!$student->user)
+
+        <div class="alert alert-warning">
+            This student does not have a login account yet.
+        </div>
+
+        @if($student->status === 'active')
+            <form method="POST"
+                action="{{ route('manager.students.create-account', $student) }}">
+
+                @csrf
+
+                <div class="mb-3">
+                    <label for="email" class="form-label fw-semibold">
+                        Student Email Address (Optional)
+                    </label>
+
+                    <input type="email"
+                        name="email"
+                        id="email"
+                        class="form-control"
+                        value="{{ old('email') }}"
+                        placeholder="Enter email if available">
+
+                    <div class="form-text">
+                        If the student does not have an email address, leave this blank.
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Create Student Account
+                </button>
+            </form>
+        @else
+            <p class="text-muted">
+                Only active students can have login accounts.
+                Activate this student's profile first.
+            </p>
+        @endif
+
+    @else
+
+        <div class="border rounded p-3 mb-3">
+
+            <p>
+                <strong>Username:</strong>
+                {{ $student->user->username }}
+            </p>
+
+            <p>
+                <strong>Email:</strong>
+                {{ $student->user->email ?? 'Not provided' }}
+            </p>
+
+            <p>
+                <strong>Account Status:</strong>
+
+                @if($student->account_status === 'active')
+                    <span class="badge bg-success">Active</span>
+                @elseif($student->account_status === 'suspended')
+                    <span class="badge bg-danger">Suspended</span>
+                @else
+                    <span class="badge bg-warning text-dark">Pending Setup</span>
+                @endif
+            </p>
+
+            @if($student->account_status === 'pending')
+                <a href="{{ route('manager.students.account-setup', $student) }}"
+                    class="btn btn-primary">
+                    Complete Password Setup
+                </a>
+            @elseif($student->account_status === 'suspended')
+                <p class="text-danger small mb-0">
+                    This account is suspended. It requires a separate
+                    reactivation process.
+                </p>
+            @endif
+
+        </div>
+
+    @endif
+
+    <hr>
+
     {{-- Guardians --}}
+
     <h5 class="fw-bold mb-3">Guardians</h5>
 
     @forelse($student->guardians as $guardian)

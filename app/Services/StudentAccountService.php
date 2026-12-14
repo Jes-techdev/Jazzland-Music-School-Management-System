@@ -110,6 +110,9 @@ class StudentAccountService
 
             // Link the new account to the existing student record.
             $lockedStudent->user()->associate($user);
+
+            $lockedStudent->account_status = 'pending';
+
             $lockedStudent->save();
 
             return $user;

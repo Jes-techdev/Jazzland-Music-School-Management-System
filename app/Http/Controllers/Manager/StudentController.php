@@ -10,6 +10,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Models\StudentConsent;
+use App\Services\StudentAccountService;
+use Illuminate\Support\Facades\Hash;
 
 class StudentController extends Controller
 {
@@ -48,6 +50,7 @@ class StudentController extends Controller
     public function show(Student $student)
     {
         $student->load([
+            'user',
             'guardians',
             'consents' => function ($query) {
                 $query->with([
@@ -193,6 +196,99 @@ class StudentController extends Controller
             ->with('success', 'Consent withdrawal recorded successfully.');
     }
 
+
+    public function createAccount(
+        Request $request,
+        Student $student,
+        StudentAccountService $accountService
+    ) {
+        $validated = $request->validate([
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+
+        $accountService->createAccount(
+            $student,
+            $validated['email'] ?? null
+        );
+
+        return redirect()
+            ->route('manager.students.account-setup', $student)
+            ->with('success', 'Student account created. Complete the password setup.');
+    }
+
+
+    public function showAccountSetup(Student $student)
+    {
+        $student->load('user');
+
+        if (!$student->user) {
+            return redirect()
+                ->route('manager.students.show', $student)
+                ->with('error', 'This student does not have a login account yet.');
+        }
+
+        if ($student->account_status !== 'pending') {
+            return redirect()
+                ->route('manager.students.show', $student)
+                ->with('error', 'Password setup is only available for pending accounts.');
+        }
+
+        return view('manager.students.account-setup', compact('student'));
+    }
+
+
+    public function completeAccountSetup(
+        Request $request,
+        Student $student,
+        StudentConsentService $consentService
+    ) {
+        $validated = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $student,
+            $validated,
+            $consentService
+        ) {
+            $lockedStudent = Student::whereKey($student->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!$lockedStudent->user_id || !$lockedStudent->user) {
+                throw ValidationException::withMessages([
+                    'account' => 'This student does not have a login account.',
+                ]);
+            }
+
+            if ($lockedStudent->account_status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'account' => 'Only pending accounts can complete initial password setup.',
+                ]);
+            }
+
+            if ($lockedStudent->status !== 'active') {
+                throw ValidationException::withMessages([
+                    'account' => 'Only active students can activate their login accounts.',
+                ]);
+            }
+
+            // Check that the required student-account consent is still valid.
+            $consentService->assertStudentAccountConsent($lockedStudent);
+
+            $lockedStudent->user->update([
+                'password' => Hash::make($validated['password']),
+            ]);
+
+            $lockedStudent->update([
+                'account_status' => 'active',
+            ]);
+        });
+
+        return redirect()
+            ->route('manager.students.show', $student)
+            ->with('success', 'Student login account activated successfully.');
+    }
 
 
     public function edit(Student $student)
