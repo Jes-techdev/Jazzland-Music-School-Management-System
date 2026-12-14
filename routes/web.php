@@ -24,6 +24,7 @@ use App\Http\Controllers\Manager\ManagerNotificationController;
 
 use App\Http\Controllers\Student\StudentDashboardController;
 use App\Http\Controllers\Student\MyLessonsController;
+use App\Http\Controllers\Student\MyProgrammesController;
 
 // Route::get('/', function(){
 //     return view('welcome');
@@ -416,5 +417,8 @@ Route::middleware([
 
     Route::get('/student/lessons', [MyLessonsController::class, 'index'])
         ->name('student.lessons.index');
+
+    Route::get('/student/programmes', [MyProgrammesController::class, 'index'])
+        ->name('student.programmes.index');
 
 });
