@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Mail;
 // use Illuminate\Support\Facades\Hash;
 // use Illuminate\Validation\ValidationException;
 
@@ -14,6 +15,7 @@ use App\Models\Student;
 use App\Models\StudentConsent;
 use App\Services\StudentConsentService;
 use App\Services\StudentAccountService;
+use App\Mail\StudentAccountActivationMail;
 
 
 
@@ -201,6 +203,7 @@ class StudentController extends Controller
     }
 
 
+    
     public function createAccount(
         Request $request,
         Student $student,
@@ -210,15 +213,52 @@ class StudentController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
         ]);
 
-        $accountService->createAccount(
+        // Create the student login account.
+        $user = $accountService->createAccount(
             $student,
             $validated['email'] ?? null
         );
 
+        // Reload the student and its newly linked user.
+        $student->refresh();
+        $student->load('user');
+
+        // If an email address was supplied, send an activation email.
+        if ($user->email) {
+
+            $activationUrl = URL::temporarySignedRoute(
+                'student.account-activation.show',
+                now()->addMinutes(30),
+                [
+                    'student' => $student->id,
+                    'method' => 'email',
+                ]
+            );
+
+            Mail::to($user->email)->send(
+                new StudentAccountActivationMail(
+                    $student,
+                    $activationUrl
+                )
+            );
+
+            return redirect()
+                ->route('manager.students.show', $student)
+                ->with(
+                    'success',
+                    'Student account created. An activation email has been generated for the student.'
+                );
+        }
+
+        // If there is no email address, retain in-person activation.
         return redirect()
             ->route('manager.students.account-setup', $student)
-            ->with('success', 'Student account created. Complete the password setup.');
+            ->with(
+                'success',
+                'Student account created. Complete the in-person password setup.'
+            );
     }
+
 
 
     
