@@ -1,14 +1,15 @@
 @extends('layouts.dashboard')
 
-@section('title', 'Student Account Setup')
+@section('title', 'Student Account Activation')
 
 @section('content')
+
 <div class="container py-4">
 
     <div class="mb-4">
-        <h2>Student Account Setup</h2>
+        <h2>Student Account Activation</h2>
         <p class="text-muted">
-            Complete the initial password setup for this student's portal account.
+            Help the student securely activate their portal account.
         </p>
     </div>
 
@@ -29,83 +30,57 @@
                 >
             </div>
 
-            @if($student->user->email)
-                <div class="mb-3">
-                    <label class="form-label fw-bold">Email Address</label>
-                    <input
-                        type="text"
-                        class="form-control"
-                        value="{{ $student->user->email }}"
-                        readonly
-                    >
-                </div>
-            @endif
-
             <div class="alert alert-info">
-                Ask the student to enter their own password.
-                The password should remain private and should not be shared
-                with the manager.
+                <strong>Instructions for the manager</strong>
+                <ol class="mb-0 mt-2">
+                    <li>Open the activation link below on a private school computer.</li>
+                    <li>Hand the computer to the student.</li>
+                    <li>Allow the student to enter and confirm their own password privately.</li>
+                    <li>Do not ask the student to disclose their password.</li>
+                </ol>
             </div>
 
-            <form
-                method="POST"
-                action="{{ route('manager.students.complete-account-setup', $student) }}"
-            >
-                @csrf
+            <div class="mb-3">
+                <label for="activation_url" class="form-label fw-bold">
+                    Temporary Activation Link
+                </label>
 
-                <div class="mb-3">
-                    <label for="password" class="form-label">
-                        New Password
-                    </label>
-
+                <div class="input-group">
                     <input
-                        type="password"
-                        name="password"
-                        id="password"
-                        class="form-control @error('password') is-invalid @enderror"
-                        required
-                        minlength="8"
-                        autocomplete="new-password"
-                    >
-
-                    @error('password')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="mb-3">
-                    <label for="password_confirmation" class="form-label">
-                        Confirm Password
-                    </label>
-
-                    <input
-                        type="password"
-                        name="password_confirmation"
-                        id="password_confirmation"
+                        type="text"
+                        id="activation_url"
                         class="form-control"
-                        required
-                        minlength="8"
-                        autocomplete="new-password"
+                        value="{{ $activationUrl }}"
+                        readonly
                     >
-                </div>
 
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">
-                        Complete Account Setup
+                    <button
+                        type="button"
+                        class="btn btn-outline-primary"
+                        onclick="navigator.clipboard.writeText(document.getElementById('activation_url').value)"
+                    >
+                        <i class="bi bi-clipboard"></i>
+                        Copy
                     </button>
-
-                    <a
-                        href="{{ route('manager.students.show', $student) }}"
-                        class="btn btn-outline-secondary"
-                    >
-                        Cancel
-                    </a>
                 </div>
 
-            </form>
+                <small class="text-muted">
+                    This link expires after 30 minutes and can only activate a pending account.
+                </small>
+            </div>
+
+            <div class="d-flex gap-2">
+                <a
+                    href="{{ route('manager.students.show', $student) }}"
+                    class="btn btn-outline-secondary"
+                >
+                    Back to Student Record
+                </a>
+            </div>
 
         </div>
     </div>
 
 </div>
+
 @endsection

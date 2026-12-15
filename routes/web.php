@@ -28,6 +28,8 @@ use App\Http\Controllers\Student\MyProgrammesController;
 use App\Http\Controllers\Student\StudentNotificationController;
 use App\Http\Controllers\Student\StudentProfileController;
 
+use App\Http\Controllers\Student\StudentAccountActivationController;
+
 // Route::get('/', function(){
 //     return view('welcome');
 // });
@@ -81,8 +83,8 @@ Route::middleware(['auth', 'role:manager'])
         Route::get('/students/{student}/account-setup', [StudentController::class, 'showAccountSetup'])
             ->name('students.account-setup');
 
-        Route::post('/students/{student}/account-setup', [StudentController::class, 'completeAccountSetup'])
-            ->name('students.complete-account-setup');
+        // Route::post('/students/{student}/account-setup', [StudentController::class, 'completeAccountSetup'])
+        //     ->name('students.complete-account-setup');
 
         Route::resource('guardians', GuardianController::class)
             ->except(['destroy']);
@@ -445,3 +447,16 @@ Route::middleware([
         ->name('student.profile.password.update');
 
 });
+
+// Student account activation
+Route::get(
+    '/student/activate/{student}',
+    [StudentAccountActivationController::class, 'show']
+)->middleware('signed')
+    ->name('student.account-activation.show');
+
+Route::post(
+    '/student/activate/{student}',
+    [StudentAccountActivationController::class, 'activate']
+)->middleware('signed')
+    ->name('student.account-activation.activate');

@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers\Manager;
 
-use App\Http\Controllers\Controller;
-use App\Models\Student;
 use Illuminate\Http\Request;
-use App\Services\StudentConsentService;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\URL;
+// use Illuminate\Support\Facades\Hash;
+// use Illuminate\Validation\ValidationException;
+
+use App\Http\Controllers\Controller;
+use App\Models\Student;
 use App\Models\StudentConsent;
+use App\Services\StudentConsentService;
 use App\Services\StudentAccountService;
-use Illuminate\Support\Facades\Hash;
+
+
 
 class StudentController extends Controller
 {
@@ -217,6 +221,8 @@ class StudentController extends Controller
     }
 
 
+    
+    
     public function showAccountSetup(Student $student)
     {
         $student->load('user');
@@ -233,62 +239,73 @@ class StudentController extends Controller
                 ->with('error', 'Password setup is only available for pending accounts.');
         }
 
-        return view('manager.students.account-setup', compact('student'));
+        $activationUrl = URL::temporarySignedRoute(
+            'student.account-activation.show',
+            now()->addMinutes(30),
+            ['student' => $student->id]
+        );
+
+        return view('manager.students.account-setup', compact(
+            'student',
+            'activationUrl'
+        ));
     }
 
 
-    public function completeAccountSetup(
-        Request $request,
-        Student $student,
-        StudentConsentService $consentService
-    ) {
-        $validated = $request->validate([
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ]);
 
-        \Illuminate\Support\Facades\DB::transaction(function () use (
-            $student,
-            $validated,
-            $consentService
-        ) {
-            $lockedStudent = Student::whereKey($student->id)
-                ->lockForUpdate()
-                ->firstOrFail();
 
-            if (!$lockedStudent->user_id || !$lockedStudent->user) {
-                throw ValidationException::withMessages([
-                    'account' => 'This student does not have a login account.',
-                ]);
-            }
+    // public function completeAccountSetup(
+    //     Request $request,
+    //     Student $student,
+    //     StudentConsentService $consentService
+    // ) {
+    //     $validated = $request->validate([
+    //         'password' => ['required', 'string', 'min:8', 'confirmed'],
+    //     ]);
 
-            if ($lockedStudent->account_status !== 'pending') {
-                throw ValidationException::withMessages([
-                    'account' => 'Only pending accounts can complete initial password setup.',
-                ]);
-            }
+    //     \Illuminate\Support\Facades\DB::transaction(function () use (
+    //         $student,
+    //         $validated,
+    //         $consentService
+    //     ) {
+    //         $lockedStudent = Student::whereKey($student->id)
+    //             ->lockForUpdate()
+    //             ->firstOrFail();
 
-            if ($lockedStudent->status !== 'active') {
-                throw ValidationException::withMessages([
-                    'account' => 'Only active students can activate their login accounts.',
-                ]);
-            }
+    //         if (!$lockedStudent->user_id || !$lockedStudent->user) {
+    //             throw ValidationException::withMessages([
+    //                 'account' => 'This student does not have a login account.',
+    //             ]);
+    //         }
 
-            // Check that the required student-account consent is still valid.
-            $consentService->assertStudentAccountConsent($lockedStudent);
+    //         if ($lockedStudent->account_status !== 'pending') {
+    //             throw ValidationException::withMessages([
+    //                 'account' => 'Only pending accounts can complete initial password setup.',
+    //             ]);
+    //         }
 
-            $lockedStudent->user->update([
-                'password' => Hash::make($validated['password']),
-            ]);
+    //         if ($lockedStudent->status !== 'active') {
+    //             throw ValidationException::withMessages([
+    //                 'account' => 'Only active students can activate their login accounts.',
+    //             ]);
+    //         }
 
-            $lockedStudent->update([
-                'account_status' => 'active',
-            ]);
-        });
+    //         // Check that the required student-account consent is still valid.
+    //         $consentService->assertStudentAccountConsent($lockedStudent);
 
-        return redirect()
-            ->route('manager.students.show', $student)
-            ->with('success', 'Student login account activated successfully.');
-    }
+    //         $lockedStudent->user->update([
+    //             'password' => Hash::make($validated['password']),
+    //         ]);
+
+    //         $lockedStudent->update([
+    //             'account_status' => 'active',
+    //         ]);
+    //     });
+
+    //     return redirect()
+    //         ->route('manager.students.show', $student)
+    //         ->with('success', 'Student login account activated successfully.');
+    // }
 
 
     public function edit(Student $student)
