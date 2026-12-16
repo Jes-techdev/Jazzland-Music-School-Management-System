@@ -39,15 +39,16 @@
                 @csrf
 
                 <div class="mb-3">
-                    <label class="form-label">Email address</label>
+                    <label class="form-label">Email address or Student username</label>
 
                     <input
-                        type="email"
-                        name="email"
+                        type="text"
+                        name="login"
                         class="form-control"
-                        value="{{ old('email') }}"
+                        value="{{ old('login') }}"
                         required
                         autofocus
+                        autocomplete="username"
                     >
                 </div>
 

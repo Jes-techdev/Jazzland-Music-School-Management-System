@@ -31,6 +31,7 @@
                         <th>Date of Birth</th>
                         <th>Gender</th>
                         <th>Relationship</th>
+                        <th>Account Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -51,15 +52,65 @@
                             <td>{{ ucfirst($student->pivot->relationship_type ?? 'Not specified') }}</td>
 
                             <td>
+                                @if($student->user)
+                                    @if($student->account_status === 'active')
+                                        <span class="badge bg-success">Active</span>
+                                    @elseif($student->account_status === 'suspended')
+                                        <span class="badge bg-danger">Suspended</span>
+                                    @else
+                                        <span class="badge bg-warning text-dark">Pending Setup</span>
+                                    @endif
+                                @else
+                                    <span class="badge bg-secondary">No Account</span>
+                                @endif
+                            </td>
+
+                            <td>
                                 <a href="{{ route('parent.students.edit', $student) }}"
-                                   class="btn btn-sm btn-outline-primary">
+                                class="btn btn-sm btn-outline-primary">
                                     Edit
                                 </a>
+
+                                <a href="{{ route('parent.students.consents', $student) }}"
+                                class="btn btn-sm btn-outline-success">
+                                    Consents
+                                </a>
+
+                                @if(
+                                    !$student->user &&
+                                    $student->status === 'active' &&
+                                    $student->date_of_birth &&
+                                    \Carbon\Carbon::parse($student->date_of_birth)->age < 18
+                                )
+                                    <form method="POST"
+                                        action="{{ route('parent.students.create-account', $student) }}"
+                                        class="d-inline">
+                                        @csrf
+
+                                        <button type="submit"
+                                                class="btn btn-sm btn-outline-dark">
+                                            Create Student Account
+                                        </button>
+                                    </form>
+                                @endif
+
+                                @if(
+                                    $student->user &&
+                                    $student->account_status === 'pending' &&
+                                    $student->status === 'active' &&
+                                    $student->date_of_birth &&
+                                    \Carbon\Carbon::parse($student->date_of_birth)->age < 18
+                                )
+                                    <a href="{{ route('parent.students.account-setup', $student) }}"
+                                    class="btn btn-sm btn-success">
+                                        Complete Student Account Setup
+                                    </a>
+                                @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="text-center text-muted py-4">
+                            <td colspan="6" class="text-center text-muted py-4">
                                 No children registered yet.
                             </td>
                         </tr>

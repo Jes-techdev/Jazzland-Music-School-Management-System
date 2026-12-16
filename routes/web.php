@@ -22,6 +22,14 @@ use App\Http\Controllers\Parent\ParentNotificationController;
 
 use App\Http\Controllers\Manager\ManagerNotificationController;
 
+use App\Http\Controllers\Student\StudentDashboardController;
+use App\Http\Controllers\Student\MyLessonsController;
+use App\Http\Controllers\Student\MyProgrammesController;
+use App\Http\Controllers\Student\StudentNotificationController;
+use App\Http\Controllers\Student\StudentProfileController;
+
+use App\Http\Controllers\Student\StudentAccountActivationController;
+
 // Route::get('/', function(){
 //     return view('welcome');
 // });
@@ -58,11 +66,33 @@ Route::middleware(['auth', 'role:manager'])
 
         Route::view('/dashboard', 'dashboards.manager')
             ->name('dashboard');
+
         Route::resource('students', StudentController::class)
-        ->except(['destroy']);
+            ->except(['destroy']);
+
+        Route::post('/students/{student}/consents', [StudentController::class, 'storeConsent'])
+            ->name('students.consents.store');
+
+        Route::post('/students/{student}/consents/{consent}/withdraw', [StudentController::class, 'withdrawConsent'])
+            ->name('students.consents.withdraw');
+
+        // Student account management
+        Route::post('/students/{student}/create-account', [StudentController::class, 'createAccount'])
+            ->name('students.create-account');
+
+        Route::get('/students/{student}/account-setup', [StudentController::class, 'showAccountSetup'])
+            ->name('students.account-setup');
+
+        // Route::post('/students/{student}/account-setup', [StudentController::class, 'completeAccountSetup'])
+        //     ->name('students.complete-account-setup');
+
+        Route::post(
+            '/students/{student}/reactivate-account',
+            [StudentController::class, 'reactivateAccount']
+        )->name('students.reactivate-account');
 
         Route::resource('guardians', GuardianController::class)
-        ->except(['destroy']);
+            ->except(['destroy']);
 
         Route::get('/guardians/{guardian}/students',
             [GuardianController::class, 'editStudents'])
@@ -324,6 +354,25 @@ Route::middleware(['auth', 'role:parent'])
 
         Route::put('/students/{student}', [ParentPortalController::class, 'updateStudent'])
             ->name('students.update');
+
+        Route::get('/students/{student}/consents', [ParentPortalController::class, 'studentConsents'])
+            ->name('students.consents');
+
+        Route::post('/students/{student}/consents', [ParentPortalController::class, 'storeStudentConsent'])
+            ->name('students.consents.store');
+
+        Route::post('/students/{student}/consents/{consent}/withdraw', [ParentPortalController::class, 'withdrawStudentConsent'])
+            ->name('students.consents.withdraw');
+
+        Route::post(
+            '/students/{student}/create-account',
+            [ParentPortalController::class, 'createStudentAccount']
+        )->name('students.create-account');
+
+        Route::get(
+            '/students/{student}/account-setup',
+            [ParentPortalController::class, 'showStudentAccountSetup']
+        )->name('students.account-setup');
         
         Route::get('/programmes', [
             ParentProgrammeEnrolmentController::class, 'index'
@@ -376,9 +425,53 @@ Route::middleware(['auth', 'role:parent'])
 
 
 
-Route::middleware(['auth', 'role:student'])->group(function () {
+Route::middleware([
+    'auth',
+    'role:student',
+    'student.active',
+])->group(function () {
 
-    Route::view('/student/dashboard', 'dashboards.student')
+    Route::get('/student/dashboard', [StudentDashboardController::class, 'index'])
         ->name('student.dashboard');
 
+    Route::get('/student/lessons', [MyLessonsController::class, 'index'])
+        ->name('student.lessons.index');
+
+    Route::get('/student/programmes', [MyProgrammesController::class, 'index'])
+        ->name('student.programmes.index');
+
+    Route::get('/student/notifications', [StudentNotificationController::class, 'index'])
+        ->name('student.notifications');
+    
+    Route::post('/student/notifications/read-all', [StudentNotificationController::class, 'markAllAsRead'])
+        ->name('student.notifications.read-all');
+    
+    Route::get('/student/notifications/{notificationId}/open', [StudentNotificationController::class, 'open'])
+        ->name('student.notifications.open');
+    
+    Route::post('/student/notifications/{notificationId}/read', [StudentNotificationController::class, 'markAsRead'])
+        ->name('student.notifications.read');
+
+    Route::get('/student/profile', [StudentProfileController::class, 'index'])
+        ->name('student.profile');
+
+    Route::put('/student/profile/email', [StudentProfileController::class, 'updateEmail'])
+        ->name('student.profile.email.update');
+
+    Route::put('/student/profile/password', [StudentProfileController::class, 'updatePassword'])
+        ->name('student.profile.password.update');
+
 });
+
+// Student account activation
+Route::get(
+    '/student/activate/{student}',
+    [StudentAccountActivationController::class, 'show']
+)->middleware('signed')
+    ->name('student.account-activation.show');
+
+Route::post(
+    '/student/activate/{student}',
+    [StudentAccountActivationController::class, 'activate']
+)->middleware('signed')
+    ->name('student.account-activation.activate');

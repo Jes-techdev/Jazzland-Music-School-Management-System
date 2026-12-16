@@ -248,9 +248,65 @@
                 </span>
             @endif
         </a>
+    
+
+    
+        {{-- STUDENT NAVIGATION --}}
+        @elseif(auth()->user()->role->name === 'student')
+
+            <a href="{{ route('student.dashboard') }}"
+                class="{{ request()->routeIs('student.dashboard') ? 'active' : '' }}">
+                <i class="bi bi-grid"></i>
+                <span class="menu-text"> Dashboard</span>
+            </a>
+
+            <hr class="border-secondary">
+
+            <small class="text-secondary menu-text">MY LEARNING</small>
+
+            <a href="{{ route('student.lessons.index') }}"
+                class="{{ request()->routeIs('student.lessons*') ? 'active' : '' }}">
+                <i class="bi bi-calendar-check"></i>
+                <span class="menu-text"> My Lessons</span>
+            </a>
+
+            <a href="{{ route('student.programmes.index') }}"
+                class="{{ request()->routeIs('student.programmes*') ? 'active' : '' }}">
+                <i class="bi bi-calendar-event"></i>
+                <span class="menu-text"> My Programmes</span>
+            </a>
+
+            <hr class="border-secondary">
+
+            <small class="text-secondary menu-text">MY ACCOUNT</small>
+
+            <a href="{{ route('student.profile') }}"
+                class="{{ request()->routeIs('student.profile*') ? 'active' : '' }}">
+                <i class="bi bi-person-circle"></i>
+                <span class="menu-text"> My Profile</span>
+            </a>
+
+            <a href="{{ route('student.notifications') }}"
+                class="{{ request()->routeIs('student.notifications*') ? 'active' : '' }}">
+                <i class="bi bi-bell"></i>
+                <span class="menu-text"> Notifications</span>
+
+                @php
+                    $unreadNotificationCount = auth()->user()
+                        ->unreadNotifications()
+                        ->count();
+                @endphp
+
+                @if($unreadNotificationCount > 0)
+                    <span class="badge bg-danger rounded-pill ms-auto">
+                        {{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}
+                    </span>
+                @endif
+            </a>
+
+        @endif
 
 
-    @endif
 
     <hr class="border-secondary">
 
