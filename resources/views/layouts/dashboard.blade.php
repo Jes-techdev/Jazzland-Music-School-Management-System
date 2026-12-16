@@ -22,7 +22,9 @@
 
         .sidebar {
             width: 250px;
-            max-height: 100vh;
+            height: 100vh;
+            overflow-y: auto;
+            overflow-x: hidden;
             background: #172554;
             color: white;
             position: fixed;
@@ -161,6 +163,12 @@
 
         <a href="{{ route('manager.appointments.index') }}">
             <i class="bi bi-calendar-check"></i> Appointments
+        </a>
+
+        <a href="{{ route('manager.calendar') }}"
+            class="{{ request()->routeIs('manager.calendar*') ? 'active' : '' }}">
+            <i class="bi bi-calendar3"></i>
+            <span class="menu-text"> School Calendar</span>
         </a>
 
         <a href="{{ route('manager.appointments.requests') }}">

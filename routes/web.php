@@ -199,6 +199,17 @@ Route::middleware(['auth', 'role:manager'])
         Route::patch('appointments/{appointment}/status', [AppointmentController::class, 'updateStatus'])
             ->name('appointments.status');
 
+        // Manager Calendar
+        Route::get(
+            '/calendar',
+            [\App\Http\Controllers\Manager\CalendarController::class, 'index']
+        )->name('calendar');
+
+        Route::get(
+            '/calendar/events',
+            [\App\Http\Controllers\Manager\CalendarController::class, 'events']
+        )->name('calendar.events');
+
         // Manager Notifications
         Route::get('/notifications', [ManagerNotificationController::class, 'index'])
         ->name('notifications');

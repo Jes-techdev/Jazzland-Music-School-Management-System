@@ -383,6 +383,7 @@ class InstructorDashboardController extends Controller
         ));
     }
 
+    
     public function calendarEvents()
     {
         $instructor = auth()->user()->instructor;
@@ -391,47 +392,94 @@ class InstructorDashboardController extends Controller
             abort(403, 'No instructor profile is linked to this account.');
         }
 
+        // Retrieve the instructor's appointments.
         $appointments = $instructor->appointments()
             ->with('course')
             ->orderBy('start_at')
             ->get();
 
-            $events = $appointments->map(function ($appointment) {
+        // Convert appointments into FullCalendar events.
+        $appointmentEvents = $appointments->map(function ($appointment) {
 
-                $colors = [
-                    'pending' => '#f59e0b',
-                    'confirmed' => '#2563eb',
-                    'completed' => '#16a34a',
-                    'cancelled' => '#dc2626',
-                    'no_show' => '#64748b',
-                ];
-            
-                $color = $colors[$appointment->status] ?? '#64748b';
-            
-                return [
-                    'id' => $appointment->id,
-                    'title' => $appointment->course->name ?? 'Lesson',
-                    'start' => $appointment->start_at->toIso8601String(),
-                    'end' => $appointment->end_at->toIso8601String(),
-            
-                    'backgroundColor' => $color,
-                    'borderColor' => $color,
-            
-                    'extendedProps' => [
-                        'status' => $appointment->status,
-                        'location' => $appointment->location,
-                        'appointment_type' => $appointment->appointment_type,
-                    ],
-            
-                    'url' => route(
-                        'instructor.lessons.show',
-                        $appointment->id
-                    ),
-                ];
-            });
+            $colors = [
+                'pending' => '#f59e0b',
+                'confirmed' => '#2563eb',
+                'completed' => '#16a34a',
+                'cancelled' => '#dc2626',
+                'no_show' => '#64748b',
+            ];
+
+            $color = $colors[$appointment->status] ?? '#64748b';
+
+            return [
+                'id' => 'appointment-' . $appointment->id,
+                'title' => $appointment->course->name ?? 'Lesson',
+                'start' => $appointment->start_at->toIso8601String(),
+                'end' => $appointment->end_at->toIso8601String(),
+
+                'backgroundColor' => $color,
+                'borderColor' => $color,
+
+                'extendedProps' => [
+                    'event_type' => 'appointment',
+                    'status' => $appointment->status,
+                    'location' => $appointment->location,
+                    'appointment_type' => $appointment->appointment_type,
+                ],
+
+                'url' => route(
+                    'instructor.lessons.show',
+                    $appointment->id
+                ),
+            ];
+        });
+
+        // Retrieve the instructor's scheduled programme sessions.
+        $programmeSessions = $instructor->programmeSessions()
+            ->with(['programme', 'course'])
+            ->where('status', 'scheduled')
+            ->orderBy('session_date')
+            ->orderBy('start_time')
+            ->get();
+
+        // Convert programme sessions into FullCalendar events.
+        $programmeEvents = $programmeSessions->map(function ($session) {
+
+            $color = '#7c3aed';
+
+            $start = $session->session_date->format('Y-m-d')
+                . 'T' . $session->start_time;
+
+            $end = $session->session_date->format('Y-m-d')
+                . 'T' . $session->end_time;
+
+            return [
+                'id' => 'session-' . $session->id,
+                'title' => ($session->programme->title ?? 'Programme')
+                    . ' - ' . ($session->course->name ?? 'Lesson'),
+
+                'start' => $start,
+                'end' => $end,
+
+                'backgroundColor' => $color,
+                'borderColor' => $color,
+
+                'extendedProps' => [
+                    'event_type' => 'programme_session',
+                    'status' => $session->status,
+                    'location' => $session->location,
+                ],
+            ];
+        });
+
+        // Combine both event collections.
+        $events = $appointmentEvents
+            ->concat($programmeEvents)
+            ->values();
 
         return response()->json($events);
     }
+
 
     public function calendar()
     {
