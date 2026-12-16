@@ -432,6 +432,17 @@ Route::middleware(['auth', 'role:parent'])
         
         Route::post('/notifications/read-all', [ParentNotificationController::class, 'markAllAsRead'])
             ->name('notifications.readAll');
+
+        // Parent Calendar
+        Route::get(
+            '/calendar',
+            [\App\Http\Controllers\Parent\ParentCalendarController::class, 'index']
+        )->name('calendar');
+
+        Route::get(
+            '/calendar/events',
+            [\App\Http\Controllers\Parent\ParentCalendarController::class, 'events']
+        )->name('calendar.events');
 });
 
 

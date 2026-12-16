@@ -312,6 +312,49 @@
                 @endif
             </a>
 
+            {{-- PARENT NAVIGATION --}}
+            @elseif(auth()->user()->role->name === 'parent')
+
+                <a href="{{ route('parent.dashboard') }}"
+                    class="{{ request()->routeIs('parent.dashboard') ? 'active' : '' }}">
+                    <i class="bi bi-grid"></i>
+                    <span class="menu-text"> Dashboard</span>
+                </a>
+
+                <hr class="border-secondary">
+
+                <small class="text-secondary menu-text">FAMILY</small>
+
+                <a href="{{ route('parent.students.index') }}"
+                    class="{{ request()->routeIs('parent.students*') ? 'active' : '' }}">
+                    <i class="bi bi-people"></i>
+                    <span class="menu-text"> My Children</span>
+                </a>
+
+                <a href="{{ route('parent.appointments.index') }}"
+                    class="{{ request()->routeIs('parent.appointments*') ? 'active' : '' }}">
+                    <i class="bi bi-calendar-check"></i>
+                    <span class="menu-text"> Appointments</span>
+                </a>
+
+                <a href="{{ route('parent.calendar') }}"
+                    class="{{ request()->routeIs('parent.calendar*') ? 'active' : '' }}">
+                    <i class="bi bi-calendar3"></i>
+                    <span class="menu-text"> Family Calendar</span>
+                </a>
+
+                <a href="{{ route('parent.programmes.index') }}"
+                    class="{{ request()->routeIs('parent.programmes*') ? 'active' : '' }}">
+                    <i class="bi bi-calendar-event"></i>
+                    <span class="menu-text"> My Programmes</span>
+                </a>
+
+                <a href="{{ route('parent.notifications') }}"
+                    class="{{ request()->routeIs('parent.notifications*') ? 'active' : '' }}">
+                    <i class="bi bi-bell"></i>
+                    <span class="menu-text"> Notifications</span>
+                </a>
+                
         @endif
 
 
