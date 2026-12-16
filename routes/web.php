@@ -86,6 +86,11 @@ Route::middleware(['auth', 'role:manager'])
         // Route::post('/students/{student}/account-setup', [StudentController::class, 'completeAccountSetup'])
         //     ->name('students.complete-account-setup');
 
+        Route::post(
+            '/students/{student}/reactivate-account',
+            [StudentController::class, 'reactivateAccount']
+        )->name('students.reactivate-account');
+
         Route::resource('guardians', GuardianController::class)
             ->except(['destroy']);
 
@@ -358,6 +363,16 @@ Route::middleware(['auth', 'role:parent'])
 
         Route::post('/students/{student}/consents/{consent}/withdraw', [ParentPortalController::class, 'withdrawStudentConsent'])
             ->name('students.consents.withdraw');
+
+        Route::post(
+            '/students/{student}/create-account',
+            [ParentPortalController::class, 'createStudentAccount']
+        )->name('students.create-account');
+
+        Route::get(
+            '/students/{student}/account-setup',
+            [ParentPortalController::class, 'showStudentAccountSetup']
+        )->name('students.account-setup');
         
         Route::get('/programmes', [
             ParentProgrammeEnrolmentController::class, 'index'

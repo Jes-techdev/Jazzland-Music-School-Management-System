@@ -48,10 +48,10 @@ class StudentNotificationController extends Controller
         $destination = $parsedUrl['path'] ?? '';
 
         // Only allow internal student portal destinations.
-        if (!preg_match(
-            '#^/student/(lessons|programmes)(/\d+)?$#',
-            $destination
-        )) {
+        if (!in_array($destination, [
+            '/student/lessons',
+            '/student/programmes',
+        ], true)) {
             return redirect()
                 ->route('student.notifications')
                 ->with('error', 'The notification destination is invalid.');

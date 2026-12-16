@@ -118,4 +118,52 @@ class StudentAccountService
             return $user;
         });
     }
+
+
+    /**
+     * Reactivate an existing student login account.
+     */
+    public function reactivateAccount(Student $student): Student
+    {
+        return DB::transaction(function () use ($student) {
+
+            $lockedStudent = Student::whereKey($student->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!$lockedStudent->user_id) {
+                throw ValidationException::withMessages([
+                    'student' => 'This student does not have a login account.',
+                ]);
+            }
+
+            if (!$lockedStudent->user) {
+                throw ValidationException::withMessages([
+                    'student' => 'The linked student login account could not be found.',
+                ]);
+            }
+
+            if ($lockedStudent->status !== 'active') {
+                throw ValidationException::withMessages([
+                    'student' => 'Only active students can have their accounts reactivated.',
+                ]);
+            }
+
+            if ($lockedStudent->account_status !== 'suspended') {
+                throw ValidationException::withMessages([
+                    'student' => 'Only suspended student accounts can be reactivated.',
+                ]);
+            }
+
+            // Recheck the latest student-account consent.
+            app(StudentConsentService::class)
+                ->assertStudentAccountConsent($lockedStudent);
+
+            $lockedStudent->account_status = 'active';
+            $lockedStudent->save();
+
+            return $lockedStudent;
+        });
+    }
+
 }

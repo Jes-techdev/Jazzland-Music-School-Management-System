@@ -99,13 +99,39 @@
                     class="btn btn-primary">
                     Complete Password Setup
                 </a>
-            @elseif($student->account_status === 'suspended')
-                <p class="text-danger small mb-0">
-                    This account is suspended. It requires a separate
-                    reactivation process.
-                </p>
-            @endif
+                @elseif($student->account_status === 'suspended')
 
+                    @if($student->status === 'active')
+
+                        <div class="alert alert-warning">
+                            This account is suspended.
+
+                            Reactivation is only possible when valid student-account
+                            consent has been granted.
+                        </div>
+
+                        <form method="POST"
+                            action="{{ route('manager.students.reactivate-account', $student) }}"
+                            onsubmit="return confirm('Are you sure you want to reactivate this student account?');">
+
+                            @csrf
+
+                            <button type="submit" class="btn btn-success">
+                                Reactivate Student Account
+                            </button>
+
+                        </form>
+
+                    @else
+
+                        <p class="text-danger small mb-0">
+                            This student's profile is inactive.
+                            Activate the student profile before reactivating the account.
+                        </p>
+
+                    @endif
+
+                @endif
         </div>
 
     @endif

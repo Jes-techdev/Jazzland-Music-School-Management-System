@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Parent;
 use App\Http\Controllers\Controller;
 use App\Models\Student;
 use App\Models\StudentConsent;
+use App\Services\StudentAccountService;
 use App\Services\StudentConsentService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 
 class ParentPortalController extends Controller
 {
@@ -117,12 +120,137 @@ class ParentPortalController extends Controller
     {
         $students = $this->guardian()
             ->students()
+            ->with(['user', 'consents'])
             ->orderBy('first_name')
             ->paginate(15);
 
         return view('parent.students.index', compact('students'));
     }
 
+    public function createStudentAccount(
+        Request $request,
+        Student $student,
+        StudentAccountService $accountService
+    ) {
+        $guardian = $this->guardian();
+    
+        // Ensure the student belongs to the authenticated parent.
+        abort_unless(
+            $guardian->students()
+                ->where('students.id', $student->id)
+                ->exists(),
+            404
+        );
+    
+        // Only minors can use the parent-assisted account process.
+        abort_unless(
+            $student->date_of_birth &&
+            \Carbon\Carbon::parse($student->date_of_birth)->age < 18,
+            403,
+            'Parent-assisted account creation is only available for minor students.'
+        );
+    
+        // Validate the optional student's own email address.
+        $validated = $request->validate([
+            'email' => ['nullable', 'email', 'max:255'],
+        ]);
+    
+        // Retrieve the latest student-account consent.
+        $latestConsent = $student->consents()
+        ->where('consent_type', 'student_account')
+        ->orderByDesc('decided_at')
+        ->orderByDesc('id')
+        ->first();
+
+        // Require valid consent from this particular parent.
+        abort_unless(
+            $latestConsent &&
+            $latestConsent->status === 'granted' &&
+            !$latestConsent->withdrawn_at &&
+            (int) $latestConsent->guardian_id === (int) $guardian->id,
+            403,
+            'Valid student-account consent from this parent is required.'
+        );
+    
+        // Create the account using the shared account service.
+        $user = $accountService->createAccount(
+            $student,
+            $validated['email'] ?? null
+        );
+    
+        return redirect()
+            ->route('parent.students.index')
+            ->with(
+                'success',
+                'Student login account created successfully. The student must now complete their password setup.'
+            );
+    }
+
+    public function showStudentAccountSetup(
+        Student $student,
+        StudentConsentService $consentService
+    ) {
+        $guardian = $this->guardian();
+    
+        // Ensure the student belongs to the authenticated parent.
+        abort_unless(
+            $guardian->students()
+                ->where('students.id', $student->id)
+                ->exists(),
+            404
+        );
+    
+        // Parent-assisted setup is only for minors.
+        abort_unless(
+            $student->date_of_birth &&
+            \Carbon\Carbon::parse($student->date_of_birth)->age < 18,
+            403
+        );
+    
+        $student->load('user');
+    
+        // Only existing pending accounts can complete setup.
+        abort_unless(
+            $student->user &&
+            $student->status === 'active' &&
+            $student->account_status === 'pending',
+            403,
+            'This student account is not awaiting password setup.'
+        );
+    
+        // Confirm that the latest consent belongs to this parent.
+        $latestConsent = $student->consents()
+            ->where('consent_type', 'student_account')
+            ->orderByDesc('decided_at')
+            ->orderByDesc('id')
+            ->first();
+    
+        abort_unless(
+            $latestConsent &&
+            $latestConsent->status === 'granted' &&
+            !$latestConsent->withdrawn_at &&
+            (int) $latestConsent->guardian_id === (int) $guardian->id,
+            403,
+            'Valid student-account consent from this parent is required.'
+        );
+    
+        // Recheck consent using the central consent service.
+        $consentService->assertStudentAccountConsent($student);
+    
+        // Generate a temporary signed link for in-person password setup.
+        $activationUrl = URL::temporarySignedRoute(
+            'student.account-activation.show',
+            now()->addMinutes(30),
+            [
+                'student' => $student->id,
+                'method' => 'in_person',
+            ]
+        );
+    
+        // Open the student-facing password setup page.
+        return redirect()->to($activationUrl);
+    }
+    
     public function studentConsents(Student $student)
     {
         $guardian = $this->guardian();

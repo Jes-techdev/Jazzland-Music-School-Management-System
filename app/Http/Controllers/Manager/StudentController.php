@@ -258,9 +258,6 @@ class StudentController extends Controller
                 'Student account created. Complete the in-person password setup.'
             );
     }
-
-
-
     
     
     public function showAccountSetup(Student $student)
@@ -368,5 +365,16 @@ class StudentController extends Controller
         return redirect()
             ->route('manager.students.index')
             ->with('success', 'Student details updated successfully.');
+    }
+
+    public function reactivateAccount(
+        Student $student,
+        StudentAccountService $accountService
+    ) {
+        $accountService->reactivateAccount($student);
+    
+        return redirect()
+            ->route('manager.students.show', $student)
+            ->with('success', 'Student account reactivated successfully.');
     }
 }
