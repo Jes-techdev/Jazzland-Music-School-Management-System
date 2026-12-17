@@ -278,6 +278,18 @@
                 <span class="menu-text"> My Lessons</span>
             </a>
 
+            <a href="{{ route('student.appointments.index') }}"
+                class="{{ request()->routeIs('student.appointments*') ? 'active' : '' }}">
+                <i class="bi bi-calendar-plus"></i>
+                <span class="menu-text"> My Lesson Requests</span>
+            </a>
+
+            <a href="{{ route('student.calendar') }}"
+                class="{{ request()->routeIs('student.calendar*') ? 'active' : '' }}">
+                <i class="bi bi-calendar3"></i>
+                <span class="menu-text"> My Calendar</span>
+            </a>
+
             <a href="{{ route('student.programmes.index') }}"
                 class="{{ request()->routeIs('student.programmes*') ? 'active' : '' }}">
                 <i class="bi bi-calendar-event"></i>

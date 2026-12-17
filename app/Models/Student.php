@@ -52,4 +52,9 @@ class Student extends Model
     {
         return $this->hasMany(StudentConsent::class);
     }
+
+    public function accountHistories(): HasMany
+    {
+        return $this->hasMany(StudentAccountHistory::class);
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Student;
 
 use App\Http\Controllers\Controller;
+use App\Models\Appointment;
 use Illuminate\Http\Request;
 
 class MyLessonsController extends Controller
@@ -48,5 +49,22 @@ class MyLessonsController extends Controller
             'pendingLessons',
             'pastLessons'
         ));
+    }
+
+    public function show(Request $request, Appointment $appointment)
+    {
+        $student = $request->user()->student;
+
+        if (!$student) {
+            abort(403, 'No student profile is linked to your account.');
+        }
+
+        // Ensure this appointment belongs to the authenticated student.
+        $appointment = $student->appointments()
+            ->with(['course', 'instructors'])
+            ->where('appointments.id', $appointment->id)
+            ->firstOrFail();
+
+        return view('student.lessons.show', compact('student', 'appointment'));
     }
 }

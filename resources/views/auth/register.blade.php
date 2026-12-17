@@ -112,6 +112,20 @@
                     <a href="{{ route('login') }}">Log in</a>
                 </div>
 
+                <div class="text-center mt-4 p-3 bg-light rounded">
+                    <h6 class="mb-2">Are you registering as an adult student?</h6>
+
+                    <p class="text-muted small mb-2">
+                        Adults aged 18 and above can create their own student accounts
+                        and manage their music lessons independently.
+                    </p>
+
+                    <a href="{{ route('adult-student.register') }}"
+                    class="btn btn-outline-primary">
+                        Register as an Adult Student
+                    </a>
+                </div>
+
             </div>
         </div>
 
