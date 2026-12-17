@@ -289,8 +289,6 @@ class StudentController extends Controller
     }
 
 
-
-
     // public function completeAccountSetup(
     //     Request $request,
     //     Student $student,
@@ -376,5 +374,25 @@ class StudentController extends Controller
         return redirect()
             ->route('manager.students.show', $student)
             ->with('success', 'Student account reactivated successfully.');
+    }
+
+    public function suspendAccount(
+        Request $request,
+        Student $student,
+        StudentAccountService $accountService
+    ) {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:5000'],
+        ]);
+    
+        $accountService->suspendAccount(
+            $student,
+            $validated['reason'],
+            $request->user()
+        );
+    
+        return redirect()
+            ->route('manager.students.show', $student)
+            ->with('success', 'Student account suspended successfully.');
     }
 }

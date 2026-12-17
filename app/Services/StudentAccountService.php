@@ -121,6 +121,163 @@ class StudentAccountService
 
 
     /**
+     * Register an adult student and create their login account.
+     *
+     * The student chooses their own password and must verify
+     * their email before the account can become active.
+     */
+    public function registerAdultStudent(array $data): Student
+    {
+        return DB::transaction(function () use ($data) {
+
+            // Verify the date of birth independently on the server.
+            if (
+                !$data['date_of_birth'] ||
+                \Illuminate\Support\Carbon::parse($data['date_of_birth'])->age < 18
+            ) {
+                throw ValidationException::withMessages([
+                    'date_of_birth' => 'Only adults aged 18 or above can register through this form.',
+                ]);
+            }
+
+            // Normalise the email address.
+            $email = Str::lower(trim($data['email']));
+
+            // Prevent email conflicts with existing usernames or emails.
+            if (
+                User::where('email', $email)
+                    ->orWhere('username', $email)
+                    ->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'email' => 'This email address is already associated with another account.',
+                ]);
+            }
+
+            // Retrieve the student role.
+            $studentRole = Role::where('name', 'student')->firstOrFail();
+
+            // Create the student record first so its ID can generate
+            // the permanent JMS username.
+            $student = Student::create([
+                'first_name' => trim($data['first_name']),
+                'last_name' => trim($data['last_name']),
+                'date_of_birth' => $data['date_of_birth'],
+                'status' => 'active',
+                'account_status' => 'pending',
+            ]);
+
+            // Generate the permanent student username.
+            $username = 'JMS-' . str_pad(
+                (string) $student->id,
+                5,
+                '0',
+                STR_PAD_LEFT
+            );
+
+            // Ensure the generated username is not already in use.
+            if (
+                User::where('username', $username)
+                    ->orWhere('email', $username)
+                    ->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'username' => 'The generated student username is already in use.',
+                ]);
+            }
+
+            // Create the student login account.
+            $user = User::create([
+                'name' => trim(
+                    $data['first_name'] . ' ' . $data['last_name']
+                ),
+                'username' => $username,
+                'email' => $email,
+                'password' => $data['password'],
+                'role_id' => $studentRole->id,
+            ]);
+
+            // Link the login account to the student.
+            $student->user()->associate($user);
+            $student->save();
+
+            // Record the adult student's electronic consent.
+            app(StudentConsentService::class)->recordDecision(
+                $student,
+                [
+                    'consent_type' => 'student_account',
+                    'status' => 'granted',
+                    'consent_version' => '1.0',
+                    'method' => 'student_portal',
+                    'evidence_reference' => null,
+                    'notes' => 'Adult student self-registration. 18+ declaration accepted.',
+                ],
+                'student',
+                null,
+                $user,
+                null
+            );
+
+            return $student->fresh('user');
+        });
+    }
+
+
+
+    
+    public function suspendAccount(
+        Student $student,
+        string $reason,
+        User $performedBy
+    ): Student {
+        return DB::transaction(function () use (
+            $student,
+            $reason,
+            $performedBy
+        ) {
+
+            $lockedStudent = Student::whereKey($student->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!$lockedStudent->user_id || !$lockedStudent->user) {
+                throw ValidationException::withMessages([
+                    'student' => 'This student does not have a login account.',
+                ]);
+            }
+
+            if ($lockedStudent->account_status !== 'active') {
+                throw ValidationException::withMessages([
+                    'student' => 'Only active student accounts can be suspended.',
+                ]);
+            }
+
+            if ($lockedStudent->status !== 'active') {
+                throw ValidationException::withMessages([
+                    'student' => 'Only active students can have their accounts suspended.',
+                ]);
+            }
+
+            $previousStatus = $lockedStudent->account_status;
+
+            $lockedStudent->account_status = 'suspended';
+            $lockedStudent->save();
+
+            $lockedStudent->accountHistories()->create([
+                'performed_by_user_id' => $performedBy->id,
+                'action' => 'suspended',
+                'previous_status' => $previousStatus,
+                'new_status' => 'suspended',
+                'reason' => $reason,
+            ]);
+
+            return $lockedStudent;
+        });
+    }
+
+
+
+    /**
      * Reactivate an existing student login account.
      */
     public function reactivateAccount(Student $student): Student
@@ -159,9 +316,19 @@ class StudentAccountService
             app(StudentConsentService::class)
                 ->assertStudentAccountConsent($lockedStudent);
 
+            $previousStatus = $lockedStudent->account_status;
+
             $lockedStudent->account_status = 'active';
             $lockedStudent->save();
-
+            
+            $lockedStudent->accountHistories()->create([
+                'performed_by_user_id' => auth()->id(),
+                'action' => 'reactivated',
+                'previous_status' => $previousStatus,
+                'new_status' => 'active',
+                'reason' => 'Student account reactivated by manager.',
+            ]);
+            
             return $lockedStudent;
         });
     }

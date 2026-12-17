@@ -41,4 +41,9 @@ class Instructor extends Model
         return $this->belongsToMany(Appointment::class)
             ->withTimestamps();
     }
+
+    public function programmeSessions(): HasMany
+    {
+        return $this->hasMany(ProgrammeSession::class);
+    }
 }

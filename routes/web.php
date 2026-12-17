@@ -30,9 +30,22 @@ use App\Http\Controllers\Student\StudentProfileController;
 
 use App\Http\Controllers\Student\StudentAccountActivationController;
 
+use App\Http\Controllers\AdultStudentRegistrationController;
+
 // Route::get('/', function(){
 //     return view('welcome');
 // });
+
+// Adult student self-registration
+Route::get(
+    '/register/adult-student',
+    [AdultStudentRegistrationController::class, 'create']
+)->name('adult-student.register');
+
+Route::post(
+    '/register/adult-student',
+    [AdultStudentRegistrationController::class, 'store']
+)->name('adult-student.register.store');
 
 Route::get('/', [PublicBookingController::class, 'index'])
     ->name('public.home');
@@ -90,6 +103,11 @@ Route::middleware(['auth', 'role:manager'])
             '/students/{student}/reactivate-account',
             [StudentController::class, 'reactivateAccount']
         )->name('students.reactivate-account');
+
+        Route::post(
+            '/students/{student}/suspend-account',
+            [StudentController::class, 'suspendAccount']
+        )->name('students.suspend-account');
 
         Route::resource('guardians', GuardianController::class)
             ->except(['destroy']);
@@ -198,6 +216,17 @@ Route::middleware(['auth', 'role:manager'])
 
         Route::patch('appointments/{appointment}/status', [AppointmentController::class, 'updateStatus'])
             ->name('appointments.status');
+
+        // Manager Calendar
+        Route::get(
+            '/calendar',
+            [\App\Http\Controllers\Manager\CalendarController::class, 'index']
+        )->name('calendar');
+
+        Route::get(
+            '/calendar/events',
+            [\App\Http\Controllers\Manager\CalendarController::class, 'events']
+        )->name('calendar.events');
 
         // Manager Notifications
         Route::get('/notifications', [ManagerNotificationController::class, 'index'])
@@ -421,6 +450,17 @@ Route::middleware(['auth', 'role:parent'])
         
         Route::post('/notifications/read-all', [ParentNotificationController::class, 'markAllAsRead'])
             ->name('notifications.readAll');
+
+        // Parent Calendar
+        Route::get(
+            '/calendar',
+            [\App\Http\Controllers\Parent\ParentCalendarController::class, 'index']
+        )->name('calendar');
+
+        Route::get(
+            '/calendar/events',
+            [\App\Http\Controllers\Parent\ParentCalendarController::class, 'events']
+        )->name('calendar.events');
 });
 
 
@@ -436,9 +476,43 @@ Route::middleware([
 
     Route::get('/student/lessons', [MyLessonsController::class, 'index'])
         ->name('student.lessons.index');
+    
+    Route::get('/student/lessons/{appointment}', [MyLessonsController::class, 'show'])
+        ->name('student.lessons.show');
+
+    // Student Appointment Requests
+    Route::get(
+        '/student/appointments',
+        [\App\Http\Controllers\Student\StudentAppointmentController::class, 'index']
+    )->name('student.appointments.index');
+
+    Route::get(
+        '/student/appointments/create',
+        [\App\Http\Controllers\Student\StudentAppointmentController::class, 'create']
+    )->name('student.appointments.create');
+
+    Route::post(
+        '/student/appointments',
+        [\App\Http\Controllers\Student\StudentAppointmentController::class, 'store']
+    )->name('student.appointments.store');
+
+    Route::get(
+        '/student/appointments/{appointment}',
+        [\App\Http\Controllers\Student\StudentAppointmentController::class, 'show']
+    )->name('student.appointments.show');
+
+    Route::post(
+        '/student/appointments/{appointment}/cancel',
+        [\App\Http\Controllers\Student\StudentAppointmentController::class, 'cancel']
+    )->name('student.appointments.cancel');
 
     Route::get('/student/programmes', [MyProgrammesController::class, 'index'])
         ->name('student.programmes.index');
+
+    Route::get(
+        '/student/programme-sessions/{session}',
+        [MyProgrammesController::class, 'show']
+    )->name('student.programme-sessions.show');
 
     Route::get('/student/notifications', [StudentNotificationController::class, 'index'])
         ->name('student.notifications');
@@ -461,9 +535,20 @@ Route::middleware([
     Route::put('/student/profile/password', [StudentProfileController::class, 'updatePassword'])
         ->name('student.profile.password.update');
 
+    // Student Calendar
+    Route::get(
+        '/student/calendar',
+        [\App\Http\Controllers\Student\StudentCalendarController::class, 'index']
+    )->name('student.calendar');
+
+    Route::get(
+        '/student/calendar/events',
+        [\App\Http\Controllers\Student\StudentCalendarController::class, 'events']
+    )->name('student.calendar.events');
+
 });
 
-// Student account activation
+// Student account activation (separate routes)
 Route::get(
     '/student/activate/{student}',
     [StudentAccountActivationController::class, 'show']

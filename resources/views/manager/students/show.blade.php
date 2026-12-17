@@ -95,43 +95,82 @@
             </p>
 
             @if($student->account_status === 'pending')
-                <a href="{{ route('manager.students.account-setup', $student) }}"
-                    class="btn btn-primary">
-                    Complete Password Setup
-                </a>
-                @elseif($student->account_status === 'suspended')
 
-                    @if($student->status === 'active')
+            <a href="{{ route('manager.students.account-setup', $student) }}"
+                class="btn btn-primary">
+                Complete Password Setup
+            </a>
 
-                        <div class="alert alert-warning">
-                            This account is suspended.
+        @elseif($student->account_status === 'active')
 
-                            Reactivation is only possible when valid student-account
-                            consent has been granted.
-                        </div>
+            <div class="alert alert-success">
+                This student account is active.
+            </div>
 
-                        <form method="POST"
-                            action="{{ route('manager.students.reactivate-account', $student) }}"
-                            onsubmit="return confirm('Are you sure you want to reactivate this student account?');">
+            @if($student->status === 'active')
 
-                            @csrf
+                <form method="POST"
+                    action="{{ route('manager.students.suspend-account', $student) }}"
+                    onsubmit="return confirm('Are you sure you want to suspend this student account?');">
 
-                            <button type="submit" class="btn btn-success">
-                                Reactivate Student Account
-                            </button>
+                    @csrf
 
-                        </form>
+                    <div class="mb-3">
+                        <label for="suspension_reason" class="form-label">
+                            Reason for suspension
+                        </label>
 
-                    @else
+                        <textarea
+                            name="reason"
+                            id="suspension_reason"
+                            class="form-control"
+                            rows="3"
+                            maxlength="5000"
+                            required
+                            placeholder="Explain why this account is being suspended..."></textarea>
+                    </div>
 
-                        <p class="text-danger small mb-0">
-                            This student's profile is inactive.
-                            Activate the student profile before reactivating the account.
-                        </p>
+                    <button type="submit" class="btn btn-danger">
+                        Suspend Student Account
+                    </button>
 
-                    @endif
+                </form>
+
+            @endif
+
+            @elseif($student->account_status === 'suspended')
+
+                @if($student->status === 'active')
+
+                    <div class="alert alert-warning">
+                        This account is suspended.
+
+                        Reactivation is only possible when valid student-account
+                        consent has been granted.
+                    </div>
+
+                    <form method="POST"
+                        action="{{ route('manager.students.reactivate-account', $student) }}"
+                        onsubmit="return confirm('Are you sure you want to reactivate this student account?');">
+
+                        @csrf
+
+                        <button type="submit" class="btn btn-success">
+                            Reactivate Student Account
+                        </button>
+
+                    </form>
+
+                @else
+
+                    <p class="text-danger small mb-0">
+                        This student's profile is inactive.
+                        Activate the student profile before reactivating the account.
+                    </p>
 
                 @endif
+
+            @endif
         </div>
 
     @endif

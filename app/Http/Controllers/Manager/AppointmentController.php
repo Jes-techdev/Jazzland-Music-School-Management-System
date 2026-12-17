@@ -1231,15 +1231,23 @@ class AppointmentController extends Controller
             );
         }
 
-        // Notify the parent after the approval transaction succeeds.
+        
+        // Notify the requester after the approval transaction succeeds.
         if ($shouldNotifyParent) {
             $appointment->refresh();
-            $appointment->loadMissing(['course', 'requester']);
+            $appointment->loadMissing(['course', 'requester.role']);
 
-            $parent = $appointment->requester;
+            $requester = $appointment->requester;
 
-            if ($parent) {
-                $parent->notify(new SystemNotification(
+            if ($requester) {
+
+                // Send adult students to their own appointment details.
+                // Send parents to the parent appointment details.
+                $destinationRoute = $requester->role?->name === 'student'
+                    ? 'student.appointments.show'
+                    : 'parent.appointments.show';
+
+                $requester->notify(new SystemNotification(
                     title: 'Lesson Request Approved',
                     message: 'Your lesson request for '
                         . $appointment->course->name
@@ -1248,11 +1256,12 @@ class AppointmentController extends Controller
                         . ' at '
                         . $appointment->start_at->format('h:i A')
                         . '.',
-                    url: route('parent.appointments.show', $appointment->id, false),
+                    url: route($destinationRoute, $appointment->id, false),
                     type: 'appointment'
                 ));
             }
         }
+
         
         return $response;        
     }

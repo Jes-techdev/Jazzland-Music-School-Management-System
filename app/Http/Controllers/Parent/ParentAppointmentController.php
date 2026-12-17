@@ -14,6 +14,22 @@ use App\Models\User;
 
 class ParentAppointmentController extends Controller
 {
+    public function index()
+    {
+        $studentIds = $this->guardian()->students()->pluck('students.id');
+
+        $appointments = Appointment::with([
+            'course',
+            'students' => fn ($query) => $query->whereIn('students.id', $studentIds),
+        ])
+            ->where('requested_by', auth()->id())
+            ->whereHas('students', fn ($query) => $query->whereIn('students.id', $studentIds))
+            ->orderByDesc('start_at')
+            ->paginate(15);
+
+        return view('parent.appointments.index', compact('appointments'));
+    }
+    
     private function guardian()
     {
         return auth()->user()->guardian()->firstOrFail();
@@ -221,22 +237,6 @@ class ParentAppointmentController extends Controller
 
         return redirect()->route('parent.appointments.index')
             ->with('success', 'Your lesson request has been submitted for manager approval.');
-    }
-
-    public function index()
-    {
-        $studentIds = $this->guardian()->students()->pluck('students.id');
-
-        $appointments = Appointment::with([
-            'course',
-            'students' => fn ($query) => $query->whereIn('students.id', $studentIds),
-        ])
-            ->where('requested_by', auth()->id())
-            ->whereHas('students', fn ($query) => $query->whereIn('students.id', $studentIds))
-            ->orderByDesc('start_at')
-            ->paginate(15);
-
-        return view('parent.appointments.index', compact('appointments'));
     }
 
 
