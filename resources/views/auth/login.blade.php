@@ -22,9 +22,9 @@
                 Sign in to your account
             </p>
 
-            @if (session('status'))
+            @if (session('status') || session('success'))
                 <div class="alert alert-success">
-                    {{ session('status') }}
+                    {{ session('status') ?? session('success') }}
                 </div>
             @endif
 

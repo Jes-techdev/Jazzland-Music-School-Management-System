@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,8 +12,10 @@
 
     <p>
         Your student portal account has been created.
-        To get started, please activate your account by creating
-        your personal password.
+        To get started, please verify your email address by clicking
+        the activation button below. Once activated, you can log in
+        using your student username and the password you created
+        during registration.
     </p>
 
     <p>
@@ -23,7 +24,8 @@
     </p>
 
     <p>
-        Click the button below to activate your account:
+        Click the button below to verify your email address and
+        activate your student account:
     </p>
 
     <p style="margin: 25px 0;">
