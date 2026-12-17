@@ -23,7 +23,7 @@
             </h3>
 
             <p class="text-muted text-center mb-4">
-                Create a new password for your instructor account.
+                Create a new password for your Jazzland Music School account.
             </p>
 
             @if ($errors->any())
