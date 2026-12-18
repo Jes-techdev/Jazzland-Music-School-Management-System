@@ -84,6 +84,15 @@ Route::middleware(['auth', 'role:manager'])
         Route::get('/reports/students', [ReportController::class, 'students'])
             ->name('reports.students');
 
+        Route::get('/reports/appointments', [ReportController::class, 'appointments'])
+            ->name('reports.appointments');
+
+        Route::get('/reports/attendance', [ReportController::class, 'attendance'])
+            ->name('reports.attendance');
+
+        Route::get('/reports/instructors', [ReportController::class, 'instructors'])
+            ->name('reports.instructors');
+
         Route::resource('students', StudentController::class)
             ->except(['destroy']);
 

@@ -6,7 +6,7 @@
 
     <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
 
-    <title>@yield('title', 'Dashboard') | Music School</title>
+    <title>@yield('title', 'Dashboard') | Jazzland Music School</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
         rel="stylesheet">
@@ -113,7 +113,7 @@
             }
 
             .sidebar-brand {
-                padding: 5`px 0 15px;
+                padding: 5px 0 15px;
             }
 
             .sidebar-logo {
@@ -122,7 +122,7 @@
 
             .sidebar .menu-text {
                 display: none;
-            }`
+            }
 
             .sidebar a {
                 text-align: center;
