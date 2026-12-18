@@ -81,6 +81,10 @@ Route::middleware(['auth', 'role:manager'])
         Route::view('/dashboard', 'dashboards.manager')
             ->name('dashboard');
 
+        
+        Route::get('/reports', [ReportController::class, 'index'])
+            ->name('reports.index');
+
         Route::get('/reports/students', [ReportController::class, 'students'])
             ->name('reports.students');
 
@@ -92,6 +96,9 @@ Route::middleware(['auth', 'role:manager'])
 
         Route::get('/reports/instructors', [ReportController::class, 'instructors'])
             ->name('reports.instructors');
+
+        Route::get('/reports/programmes', [ReportController::class, 'programmes'])
+            ->name('reports.programmes');
 
         Route::resource('students', StudentController::class)
             ->except(['destroy']);

@@ -192,7 +192,7 @@
             <span class="menu-text"> School Calendar</span>
         </a>
 
-        <a href="{{ route('manager.reports.students') }}"
+        <a href="{{ route('manager.reports.index') }}"
             class="{{ request()->routeIs('manager.reports.*') ? 'active' : '' }}">
             <i class="bi bi-bar-chart-line"></i>
             <span class="menu-text"> Reports</span>

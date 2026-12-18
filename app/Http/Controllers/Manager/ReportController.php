@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers\Manager;
 
-use App\Models\Appointment;
 use Illuminate\Support\Carbon;
 use App\Http\Controllers\Controller;
-use App\Models\Student;
 use Illuminate\Http\Request;
-use App\Models\Instructor;
 use Illuminate\Support\Facades\DB;
+use App\Models\Appointment;
+use App\Models\Student;
+use App\Models\Instructor;
+use App\Models\Programme;
 use App\Models\ProgrammeSession;
+use App\Models\ProgrammeEnrolment;
 
 class ReportController extends Controller
 {
@@ -348,6 +350,90 @@ class ReportController extends Controller
             'stats',
             'filters'
         ));
+    }
+
+
+    public function programmes(Request $request)
+    {
+        // Validate the report filters.
+        $filters = $request->validate([
+            'status' => ['nullable', 'in:draft,published,ongoing,completed,cancelled'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => [
+                'nullable',
+                'date_format:Y-m-d',
+                'after_or_equal:date_from',
+            ],
+        ]);
+
+        // Retrieve programmes and calculate their related record counts.
+        $programmesQuery = Programme::withCount([
+            'sessions as scheduled_sessions_count' => function ($query) {
+                $query->where('status', 'scheduled');
+            },
+            'enrolments as confirmed_enrolments_count' => function ($query) {
+                $query->whereIn('status', ['confirmed', 'completed']);
+            },
+            'enrolments as pending_enrolments_count' => function ($query) {
+                $query->where('status', 'pending');
+            },
+        ]);
+
+        // Apply the selected filters.
+        if (!empty($filters['status'])) {
+            $programmesQuery->where('status', $filters['status']);
+        }
+
+        if (!empty($filters['date_from'])) {
+            $programmesQuery->whereDate('start_date', '>=', $filters['date_from']);
+        }
+
+        if (!empty($filters['date_to'])) {
+            $programmesQuery->whereDate('start_date', '<=', $filters['date_to']);
+        }
+
+        // Retrieve the filtered programmes.
+        $programmes = $programmesQuery
+            ->orderBy('start_date')
+            ->paginate(15)
+            ->withQueryString();
+
+        // Calculate available spaces for each programme.
+        foreach ($programmes as $programme) {
+            $programme->available_spaces = $programme->capacity === null
+                ? null
+                : max(0, $programme->capacity - $programme->confirmed_enrolments_count);
+        }
+
+        // Calculate overall summary statistics.
+        $stats = [
+            'total' => Programme::count(),
+            'published' => Programme::where('status', 'published')->count(),
+            'ongoing' => Programme::where('status', 'ongoing')->count(),
+            'completed' => Programme::where('status', 'completed')->count(),
+
+            'confirmed_enrolments' => ProgrammeEnrolment::whereIn(
+                'status',
+                ['confirmed', 'completed']
+            )->count(),
+
+            'pending_enrolments' => ProgrammeEnrolment::where(
+                'status',
+                'pending'
+            )->count(),
+        ];
+
+        return view('manager.reports.programmes', compact(
+            'programmes',
+            'stats',
+            'filters'
+        ));
+    }
+
+
+    public function index()
+    {
+        return view('manager.reports.index');
     }
 
 }
