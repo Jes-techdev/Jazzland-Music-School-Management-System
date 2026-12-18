@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Manager\StudentController;
+use App\Http\Controllers\Manager\ReportController;
 use App\Http\Controllers\Manager\GuardianController;
 
 use App\Http\Controllers\Manager\InstructorController;
@@ -79,6 +80,25 @@ Route::middleware(['auth', 'role:manager'])
 
         Route::view('/dashboard', 'dashboards.manager')
             ->name('dashboard');
+
+        
+        Route::get('/reports', [ReportController::class, 'index'])
+            ->name('reports.index');
+
+        Route::get('/reports/students', [ReportController::class, 'students'])
+            ->name('reports.students');
+
+        Route::get('/reports/appointments', [ReportController::class, 'appointments'])
+            ->name('reports.appointments');
+
+        Route::get('/reports/attendance', [ReportController::class, 'attendance'])
+            ->name('reports.attendance');
+
+        Route::get('/reports/instructors', [ReportController::class, 'instructors'])
+            ->name('reports.instructors');
+
+        Route::get('/reports/programmes', [ReportController::class, 'programmes'])
+            ->name('reports.programmes');
 
         Route::resource('students', StudentController::class)
             ->except(['destroy']);

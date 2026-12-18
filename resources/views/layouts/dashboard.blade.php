@@ -4,7 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>@yield('title', 'Dashboard') | Music School</title>
+    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
+
+    <title>@yield('title', 'Dashboard') | Jazzland Music School</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
         rel="stylesheet">
@@ -33,9 +35,20 @@
             padding: 15px 10px;
         }
 
-        .sidebar h4 {
-            font-size: 20px;
-            margin-bottom: 15px;
+        .sidebar-brand {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 10px 5px;
+        }
+
+        .sidebar-logo {
+            display: block;
+            width: 100%;
+            max-width: 155px;
+            height: auto;
+            object-fit: contain;
         }
 
         .sidebar a {
@@ -99,7 +112,14 @@
                 padding: 20px 8px;
             }
 
-            .sidebar h4,
+            .sidebar-brand {
+                padding: 5px 0 15px;
+            }
+
+            .sidebar-logo {
+                width: 48px;
+            }
+
             .sidebar .menu-text {
                 display: none;
             }
@@ -124,10 +144,11 @@
 
 <aside class="sidebar">
 
-    <h4>
-        <i class="bi bi-music-note-beamed"></i>
-        <span class="menu-text">Jazzland Music School</span>
-    </h4>
+    <div class="sidebar-brand">
+        <img src="{{ asset('images/jazzland-logo.png') }}"
+            alt="Jazzland Music School"
+            class="sidebar-logo">
+    </div>
 
     {{-- MANAGER NAVIGATION --}}
     @if(auth()->user()->role->name === 'manager')
@@ -169,6 +190,12 @@
             class="{{ request()->routeIs('manager.calendar*') ? 'active' : '' }}">
             <i class="bi bi-calendar3"></i>
             <span class="menu-text"> School Calendar</span>
+        </a>
+
+        <a href="{{ route('manager.reports.index') }}"
+            class="{{ request()->routeIs('manager.reports.*') ? 'active' : '' }}">
+            <i class="bi bi-bar-chart-line"></i>
+            <span class="menu-text"> Reports</span>
         </a>
 
         <a href="{{ route('manager.appointments.requests') }}">

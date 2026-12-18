@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login | Music School</title>
+    <title>Login | Jazzland Music School</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
         rel="stylesheet">
@@ -16,7 +16,15 @@
 
         <div class="card-body p-4">
 
-            <h3 class="text-center mb-2">Jazzland Music School</h3>
+        <div class="d-flex align-items-center justify-content-center gap-2 mb-3">
+            <img
+                src="{{ asset('images/jazzland_ms_logo.png') }}"
+                alt="Jazzland Logo"
+                style="width: 55px; height: 55px; object-fit: contain;"
+            >
+
+            <h3 class="mb-0">Jazzland Music School</h3>
+        </div>
 
             <p class="text-center text-muted mb-4">
                 Sign in to your account

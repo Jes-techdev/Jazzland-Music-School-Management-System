@@ -4,9 +4,19 @@
 
 @section('content')
 
-<div class="p-5 mb-5 bg-white rounded-4 shadow-sm">
-    <div class="row align-items-center">
-        <div class="col-lg-8">
+
+<div class="p-4 p-lg-5 mb-5 bg-white rounded-4 shadow-sm">
+    <div class="row align-items-center g-4">
+
+        <div class="col-lg-7 text-center text-lg-start">
+
+            <img
+                src="{{ asset('images/jazzland-logo.png') }}"
+                alt="Jazzland Music School Logo"
+                style="width: 180px; max-width: 100%; height: auto;"
+                class="mb-4"
+            >
+
             <h1 class="display-5 fw-bold">
                 Discover the Joy of Music
             </h1>
@@ -22,12 +32,20 @@
             </a>
         </div>
 
-        <div class="col-lg-4 text-center mt-4 mt-lg-0">
-            <i class="bi bi-music-note-beamed"
-               style="font-size: 100px; color: #0d6efd;"></i>
+        <div class="col-lg-5 text-center">
+
+            <img
+                src="{{ asset('images/Jazzland_MS_poster.png') }}"
+                alt="Jazzland Music School Poster"
+                class="img-fluid rounded-3"
+                style="max-height: 420px; object-fit: contain;"
+            >
+
         </div>
+
     </div>
 </div>
+
 
 <section id="courses" class="mb-5">
     <div class="d-flex justify-content-between align-items-center mb-4">
