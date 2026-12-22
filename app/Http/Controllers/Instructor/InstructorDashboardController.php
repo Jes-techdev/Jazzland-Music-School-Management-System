@@ -217,9 +217,6 @@ class InstructorDashboardController extends Controller
             ->with('success', 'Student attendance has been saved successfully.');
     }
 
-
-    
-
     public function completeLesson($appointmentId)
     {
         $instructor = auth()->user()->instructor;
@@ -309,36 +306,36 @@ class InstructorDashboardController extends Controller
             ));
         }
     
-        // Group students by their primary guardian to avoid duplicate notifications.
+        // Notify all linked guardians who have parent accounts.
+        // Group by parent account to prevent duplicate notifications.
         $parentNotifications = [];
-    
+
         foreach ($lesson->students as $student) {
-            $primaryGuardian = $student->guardians
-                ->firstWhere('pivot.is_primary', true);
-    
-            $parent = $primaryGuardian?->user;
-    
-            if (!$parent) {
-                continue;
+            foreach ($student->guardians as $guardian) {
+                $parent = $guardian->user;
+
+                if (!$parent || $parent->role?->name !== 'parent') {
+                    continue;
+                }
+
+                $parentNotifications[$parent->id] ??= [
+                    'user' => $parent,
+                    'children' => [],
+                ];
+
+                $parentNotifications[$parent->id]['children'][] =
+                    trim($student->first_name . ' ' . $student->last_name);
             }
-    
-            $parentNotifications[$parent->id] ??= [
-                'user' => $parent,
-                'children' => [],
-            ];
-    
-            $parentNotifications[$parent->id]['children'][] =
-                trim($student->first_name . ' ' . $student->last_name);
         }
-    
+
         foreach ($parentNotifications as $notificationData) {
             $parent = $notificationData['user'];
-    
+
             $childrenNames = implode(
                 ', ',
                 array_unique($notificationData['children'])
             );
-    
+
             $parent->notify(new SystemNotification(
                 title: 'Lesson Completed',
                 message: 'The lesson for '
@@ -350,13 +347,12 @@ class InstructorDashboardController extends Controller
                 type: 'appointment'
             ));
         }
+
     
         return redirect()
             ->route('instructor.lessons.show', $lesson->id)
             ->with('success', 'Lesson has been marked as completed successfully.');
     }
-    
-
 
     public function attendanceHistory()
     {

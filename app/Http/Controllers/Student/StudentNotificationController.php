@@ -23,6 +23,7 @@ class StudentNotificationController extends Controller
         ));
     }
 
+    
     public function open($notificationId)
     {
         $notification = auth()->user()
@@ -41,18 +42,39 @@ class StudentNotificationController extends Controller
 
         $parsedUrl = parse_url($url);
 
-        if ($parsedUrl === false) {
-            return redirect()->route('student.notifications');
+        if (
+            $parsedUrl === false ||
+            isset($parsedUrl['scheme']) ||
+            isset($parsedUrl['host']) ||
+            isset($parsedUrl['port']) ||
+            isset($parsedUrl['user']) ||
+            isset($parsedUrl['pass'])
+        ) {
+            return redirect()
+                ->route('student.notifications')
+                ->with('error', 'The notification destination is invalid.');
         }
 
         $destination = $parsedUrl['path'] ?? '';
 
-        // Only allow internal student portal destinations.
-        if (
-            !preg_match('#^/student/lessons(?:/\d+)?$#', $destination) &&
-            !preg_match('#^/student/programmes(?:/\d+)?$#', $destination) &&
-            !preg_match('#^/student/appointments(?:/\d+)?$#', $destination)
-        ) {
+        // Only allow approved internal student portal destinations.
+        $allowedDestinations = [
+            '#^/student/lessons(?:/\d+)?$#',
+            '#^/student/programmes$#',
+            '#^/student/programme-sessions/\d+$#',
+            '#^/student/appointments(?:/\d+)?$#',
+        ];
+
+        $allowed = false;
+
+        foreach ($allowedDestinations as $pattern) {
+            if (preg_match($pattern, $destination)) {
+                $allowed = true;
+                break;
+            }
+        }
+
+        if (!$allowed) {
             return redirect()
                 ->route('student.notifications')
                 ->with('error', 'The notification destination is invalid.');
@@ -60,6 +82,7 @@ class StudentNotificationController extends Controller
 
         return redirect()->to($destination);
     }
+
 
     public function markAsRead($notificationId)
     {

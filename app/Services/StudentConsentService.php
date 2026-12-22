@@ -392,6 +392,7 @@ class StudentConsentService
     /**
      * Withdraw a previously granted consent.
      */
+    
     public function withdrawConsent(
         StudentConsent $consent,
         User $actor,
@@ -400,14 +401,24 @@ class StudentConsentService
         ?string $withdrawalEvidenceReference = null
     ): StudentConsent {
         $validated = Validator::make([
+            'method' => $method,
             'withdrawal_notes' => $withdrawalNotes,
             'withdrawal_evidence_reference' => $withdrawalEvidenceReference,
         ], [
+            'method' => [
+                'required',
+                'string',
+                \Illuminate\Validation\Rule::in(
+                    array_keys(config('student_consents.methods', []))
+                ),
+            ],
             'withdrawal_notes' => ['required', 'string', 'max:5000'],
             'withdrawal_evidence_reference' => ['nullable', 'string', 'max:255'],
         ])->validate();
 
-        return DB::transaction(function () use ($consent, $actor, $method, $validated) {            $lockedConsent = StudentConsent::whereKey($consent->id)
+        return DB::transaction(function () use ($consent, $actor, $validated) {
+
+            $lockedConsent = StudentConsent::whereKey($consent->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -426,8 +437,9 @@ class StudentConsentService
             $student = Student::whereKey($lockedConsent->student_id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            
+
             $role = $actor->role?->name;
+            $method = $validated['method'];
 
             $allowed = false;
 
@@ -470,19 +482,36 @@ class StudentConsentService
                 ]);
             }
 
+            // Record the consent withdrawal.
             $lockedConsent->update([
                 'withdrawn_at' => now(),
                 'withdrawn_by_user_id' => $actor->id,
                 'withdrawal_method' => $method,
-                'withdrawal_evidence_reference' => $validated['withdrawal_evidence_reference'] ?? null,
+                'withdrawal_evidence_reference' =>
+                    $validated['withdrawal_evidence_reference'] ?? null,
                 'withdrawal_notes' => $validated['withdrawal_notes'],
             ]);
 
-            // Suspend the student portal account if account consent is withdrawn.
+            // Suspend the student account if student-account consent is withdrawn.
             if ($lockedConsent->consent_type === 'student_account') {
-                $student->update([
-                    'account_status' => 'suspended',
-                ]);
+
+                $previousStatus = $student->account_status;
+
+                if ($previousStatus !== 'suspended') {
+
+                    $student->update([
+                        'account_status' => 'suspended',
+                    ]);
+
+                    // Record the account-status change for audit purposes.
+                    $student->accountHistories()->create([
+                        'performed_by_user_id' => $actor->id,
+                        'action' => 'suspended',
+                        'previous_status' => $previousStatus,
+                        'new_status' => 'suspended',
+                        'reason' => 'Student-account consent withdrawn.',
+                    ]);
+                }
             }
 
             return $lockedConsent->fresh([
@@ -492,5 +521,6 @@ class StudentConsentService
             ]);
         });
     }
+
 
 }

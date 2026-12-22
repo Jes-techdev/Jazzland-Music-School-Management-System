@@ -25,6 +25,7 @@ class InstructorNotificationController extends Controller
 
     
     
+    
     public function open($notificationId)
     {
         $notification = auth()->user()
@@ -43,11 +44,19 @@ class InstructorNotificationController extends Controller
 
         $parsedUrl = parse_url($url);
 
-        if ($parsedUrl === false) {
-            return redirect()->route('instructor.notifications');
+        if (
+            $parsedUrl === false ||
+            isset($parsedUrl['scheme']) ||
+            isset($parsedUrl['host']) ||
+            isset($parsedUrl['port']) ||
+            isset($parsedUrl['user']) ||
+            isset($parsedUrl['pass'])
+        ) {
+            return redirect()
+                ->route('instructor.notifications')
+                ->with('error', 'The notification destination is invalid.');
         }
 
-        // Extract only the internal URL path.
         $destination = $parsedUrl['path'] ?? '';
 
         // Only permit instructor lesson details destinations.
@@ -59,6 +68,7 @@ class InstructorNotificationController extends Controller
 
         return redirect()->to($destination);
     }
+
 
 
 

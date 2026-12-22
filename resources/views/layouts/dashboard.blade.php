@@ -308,7 +308,7 @@
             <a href="{{ route('student.appointments.index') }}"
                 class="{{ request()->routeIs('student.appointments*') ? 'active' : '' }}">
                 <i class="bi bi-calendar-plus"></i>
-                <span class="menu-text"> My Lesson Requests</span>
+                <span class="menu-text"> My Appointments</span>
             </a>
 
             <a href="{{ route('student.calendar') }}"

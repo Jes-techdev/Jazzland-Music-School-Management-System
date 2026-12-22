@@ -31,22 +31,24 @@ use App\Http\Controllers\Student\StudentProfileController;
 
 use App\Http\Controllers\Student\StudentAccountActivationController;
 
-use App\Http\Controllers\AdultStudentRegistrationController;
+use App\Http\Controllers\Auth\AdultStudentRegistrationController;
 
 // Route::get('/', function(){
 //     return view('welcome');
 // });
 
 // Adult student self-registration
-Route::get(
-    '/register/adult-student',
-    [AdultStudentRegistrationController::class, 'create']
-)->name('adult-student.register');
+Route::middleware('guest:web')->group(function () {
+    Route::get(
+        '/register/adult-student',
+        [AdultStudentRegistrationController::class, 'create']
+    )->name('adult-student.register');
 
-Route::post(
-    '/register/adult-student',
-    [AdultStudentRegistrationController::class, 'store']
-)->name('adult-student.register.store');
+    Route::post(
+        '/register/adult-student',
+        [AdultStudentRegistrationController::class, 'store']
+    )->name('adult-student.register.store');
+});
 
 Route::get('/', [PublicBookingController::class, 'index'])
     ->name('public.home');
@@ -78,7 +80,7 @@ Route::middleware(['auth', 'role:manager'])
     ->name('manager.')
     ->group(function () {
 
-        Route::view('/dashboard', 'dashboards.manager')
+        Route::get('/dashboard', [\App\Http\Controllers\Manager\ManagerDashboardController::class, 'index'])
             ->name('dashboard');
 
         
@@ -265,7 +267,12 @@ Route::middleware(['auth', 'role:manager'])
 
 
 
-Route::middleware(['auth', 'role:instructor'])->group(function () {
+Route::middleware([
+    'auth',
+    'role:instructor',
+    'instructor.active',
+    'instructor.email.verified',
+])->group(function () {
 
     Route::get(
         '/instructor/dashboard',

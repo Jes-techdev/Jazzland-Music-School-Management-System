@@ -439,7 +439,7 @@ class AppointmentController extends Controller
             ]);
         }
 
-        if (! in_array($course->lesson_type, [$data['appointment_type'], 'both'], true)) {
+        if (!in_array($course->lesson_type, [$data['appointment_type'], 'both'], true)) {
             throw ValidationException::withMessages([
                 'course_id' => 'This course does not support the selected appointment type.',
             ]);
@@ -449,14 +449,14 @@ class AppointmentController extends Controller
             ? 1
             : ($data['capacity'] ?? $course->default_capacity);
 
-        if (! $capacity || count($data['student_ids']) > $capacity) {
+        if (!$capacity || count($data['student_ids']) > $capacity) {
             throw ValidationException::withMessages([
                 'capacity' => 'The capacity is missing or fewer than the selected students.',
             ]);
         }
 
         $shouldNotify = false;
-        $shouldNotifyParent = false;
+        $shouldNotifyRequester = false;
         $oldStart = null;
         $oldEnd = null;
         $newlyAssignedInstructorIds = [];
@@ -472,10 +472,10 @@ class AppointmentController extends Controller
             $end,
             $capacity,
             &$shouldNotify,
-            &$shouldNotifyParent,
+            &$shouldNotifyRequester,
             &$oldStart,
             &$oldEnd,
-            &$newlyAssignedInstructorIds, 
+            &$newlyAssignedInstructorIds,
             &$removedInstructorIds,
             &$shouldNotifyCourseChange,
             &$existingInstructorIdsToNotify,
@@ -483,7 +483,7 @@ class AppointmentController extends Controller
             $appointment = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            
+
             if (in_array($appointment->status, ['cancelled', 'completed', 'no_show'], true)) {
                 throw ValidationException::withMessages([
                     'appointment' => 'This appointment can no longer be edited.',
@@ -523,7 +523,7 @@ class AppointmentController extends Controller
             foreach ($instructors as $instructor) {
                 if (
                     $instrumentIds->isNotEmpty()
-                    && ! $instructor->instruments()
+                    && !$instructor->instruments()
                         ->whereIn('instruments.id', $instrumentIds)
                         ->exists()
                 ) {
@@ -539,7 +539,7 @@ class AppointmentController extends Controller
                     ->where('end_time', '>=', $end->format('H:i:s'))
                     ->exists();
 
-                if (! $available) {
+                if (!$available) {
                     throw ValidationException::withMessages([
                         'instructor_ids' => "{$instructor->first_name} {$instructor->last_name} is not available at that time.",
                     ]);
@@ -587,32 +587,33 @@ class AppointmentController extends Controller
                     ]);
                 }
 
-                // Check student vacation programme conflicts
+                // Check student vacation programme conflicts.
                 $programmeConflict = DB::table('programme_enrolments')
-                ->join(
-                    'programme_sessions',
-                    'programme_sessions.programme_id',
-                    '=',
-                    'programme_enrolments.programme_id'
-                )
-                ->where('programme_enrolments.student_id', $student->id)
-                ->where('programme_enrolments.status', 'confirmed')
-                ->where('programme_sessions.status', 'scheduled')
-                ->whereDate('programme_sessions.session_date', $start->toDateString())
-                ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
-                ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
-                ->exists();
+                    ->join(
+                        'programme_sessions',
+                        'programme_sessions.programme_id',
+                        '=',
+                        'programme_enrolments.programme_id'
+                    )
+                    ->where('programme_enrolments.student_id', $student->id)
+                    ->where('programme_enrolments.status', 'confirmed')
+                    ->where('programme_sessions.status', 'scheduled')
+                    ->whereDate('programme_sessions.session_date', $start->toDateString())
+                    ->where('programme_sessions.start_time', '<', $end->format('H:i:s'))
+                    ->where('programme_sessions.end_time', '>', $start->format('H:i:s'))
+                    ->exists();
 
                 if ($programmeConflict) {
-                throw ValidationException::withMessages([
-                    'student_ids' => "{$student->first_name} {$student->last_name} has a confirmed programme session at that time.",
-                ]);
+                    throw ValidationException::withMessages([
+                        'student_ids' => "{$student->first_name} {$student->last_name} has a confirmed programme session at that time.",
+                    ]);
                 }
             }
 
             $oldStart = $appointment->start_at->format('Y-m-d H:i:s');
             $oldEnd = $appointment->end_at->format('Y-m-d H:i:s');
             $oldCourse = $appointment->course_id;
+
             $courseChanged = ((int) $oldCourse !== (int) $course->id);
             $shouldNotifyCourseChange = $courseChanged;
 
@@ -622,8 +623,8 @@ class AppointmentController extends Controller
                 || $oldEnd !== $end->format('Y-m-d H:i:s')
             );
 
-            // Notify the parent only if their requested appointment is rescheduled.
-            $shouldNotifyParent = (
+            // Notify the requester only if their requested appointment is rescheduled.
+            $shouldNotifyRequester = (
                 $shouldNotify
                 && $appointment->requested_by !== null
             );
@@ -761,37 +762,44 @@ class AppointmentController extends Controller
             }
         }
 
-        // Notify the parent after a parent-requested appointment is rescheduled.
-        if ($shouldNotifyParent) {
+        // Notify the requester after their appointment is rescheduled.
+        if ($shouldNotifyRequester) {
             $appointment->refresh();
-            $appointment->loadMissing(['course', 'requester']);
+            $appointment->loadMissing(['course', 'requester.role']);
 
-            $parent = $appointment->requester;
+            $requester = $appointment->requester;
 
-            if ($parent) {
-                $parent->notify(new SystemNotification(
-                    title: 'Lesson Rescheduled',
-                    message: 'Your lesson for '
-                        . $appointment->course->name
-                        . ' has been rescheduled. Previous schedule: '
-                        . Carbon::parse($oldStart)->format('d M Y, h:i A')
-                        . ' to '
-                        . Carbon::parse($oldEnd)->format('h:i A')
-                        . '. New schedule: '
-                        . $appointment->start_at->format('d M Y, h:i A')
-                        . ' to '
-                        . $appointment->end_at->format('h:i A')
-                        . '.',
-                    url: route('parent.appointments.show', $appointment->id, false),
-                    type: 'appointment'
-                ));
+            if ($requester) {
+                $destinationRoute = match ($requester->role?->name) {
+                    'parent' => 'parent.appointments.show',
+                    'student' => 'student.appointments.show',
+                    default => null,
+                };
+
+                if ($destinationRoute !== null) {
+                    $requester->notify(new SystemNotification(
+                        title: 'Lesson Rescheduled',
+                        message: 'Your lesson for '
+                            . $appointment->course->name
+                            . ' has been rescheduled. Previous schedule: '
+                            . Carbon::parse($oldStart)->format('d M Y, h:i A')
+                            . ' to '
+                            . Carbon::parse($oldEnd)->format('h:i A')
+                            . '. New schedule: '
+                            . $appointment->start_at->format('d M Y, h:i A')
+                            . ' to '
+                            . $appointment->end_at->format('h:i A')
+                            . '.',
+                        url: route($destinationRoute, $appointment->id, false),
+                        type: 'appointment'
+                    ));
+                }
             }
         }
-        
+
         return redirect()
             ->route('manager.appointments.show', $appointment)
             ->with('success', 'Appointment updated successfully.');
-
     }
 
     public function cancel(Request $request, Appointment $appointment)
@@ -869,54 +877,45 @@ class AppointmentController extends Controller
 
         // Notify the parent if their pending request was declined.
         // Notify the parent if this appointment was requested through their account.
+        // Notify the original requester after successful cancellation.
         if ($shouldNotifyParent) {
-            $appointment->loadMissing('requester', 'course');
+            $appointment->loadMissing(['requester.role', 'course']);
 
-            $parent = $appointment->requester;
+            $requester = $appointment->requester;
 
-            // if ($parent) {
-            //     $parent->notify(new SystemNotification(
-            //         title: 'Lesson Request Declined',
-            //         message: 'Your lesson request for '
-            //             . $appointment->course->name
-            //             . ' scheduled for '
-            //             . $appointment->start_at->format('d M Y')
-            //             . ' at '
-            //             . $appointment->start_at->format('h:i A')
-            //             . ' could not be approved. Reason: '
-            //             . $appointment->cancellation_reason,
-            //         url: route('parent.appointments.show', $appointment->id, false),
-            //         type: 'appointment'
-            //     ));
-            // }
+            if ($requester) {
+                $destinationRoute = match ($requester->role?->name) {
+                    'parent' => 'parent.appointments.show',
+                    'student' => 'student.appointments.show',
+                    default => null,
+                };
 
-            $parent = $appointment->requester;
-
-            if ($parent) {
-                $parent->notify(new SystemNotification(
-                    title: $oldStatus === 'pending'
-                        ? 'Lesson Request Declined'
-                        : 'Lesson Cancelled',
-                    message: $oldStatus === 'pending'
-                        ? 'Your lesson request for '
-                            . $appointment->course->name
-                            . ' scheduled for '
-                            . $appointment->start_at->format('d M Y')
-                            . ' at '
-                            . $appointment->start_at->format('h:i A')
-                            . ' could not be approved. Reason: '
-                            . $appointment->cancellation_reason
-                        : 'Your confirmed lesson for '
-                            . $appointment->course->name
-                            . ' scheduled for '
-                            . $appointment->start_at->format('d M Y')
-                            . ' at '
-                            . $appointment->start_at->format('h:i A')
-                            . ' has been cancelled. Reason: '
-                            . $appointment->cancellation_reason,
-                    url: route('parent.appointments.show', $appointment->id, false),
-                    type: 'appointment'
-                ));
+                if ($destinationRoute !== null) {
+                    $requester->notify(new SystemNotification(
+                        title: $oldStatus === 'pending'
+                            ? 'Lesson Request Declined'
+                            : 'Lesson Cancelled',
+                        message: $oldStatus === 'pending'
+                            ? 'Your lesson request for '
+                                . $appointment->course->name
+                                . ' scheduled for '
+                                . $appointment->start_at->format('d M Y')
+                                . ' at '
+                                . $appointment->start_at->format('h:i A')
+                                . ' could not be approved. Reason: '
+                                . $appointment->cancellation_reason
+                            : 'Your confirmed lesson for '
+                                . $appointment->course->name
+                                . ' scheduled for '
+                                . $appointment->start_at->format('d M Y')
+                                . ' at '
+                                . $appointment->start_at->format('h:i A')
+                                . ' has been cancelled. Reason: '
+                                . $appointment->cancellation_reason,
+                        url: route($destinationRoute, $appointment->id, false),
+                        type: 'appointment'
+                    ));
+                }
             }
         }
 
@@ -1240,25 +1239,26 @@ class AppointmentController extends Controller
             $requester = $appointment->requester;
 
             if ($requester) {
+                $destinationRoute = match ($requester->role?->name) {
+                    'parent' => 'parent.appointments.show',
+                    'student' => 'student.appointments.show',
+                    default => null,
+                };
 
-                // Send adult students to their own appointment details.
-                // Send parents to the parent appointment details.
-                $destinationRoute = $requester->role?->name === 'student'
-                    ? 'student.appointments.show'
-                    : 'parent.appointments.show';
-
-                $requester->notify(new SystemNotification(
-                    title: 'Lesson Request Approved',
-                    message: 'Your lesson request for '
-                        . $appointment->course->name
-                        . ' has been approved. Your lesson is scheduled for '
-                        . $appointment->start_at->format('d M Y')
-                        . ' at '
-                        . $appointment->start_at->format('h:i A')
-                        . '.',
-                    url: route($destinationRoute, $appointment->id, false),
-                    type: 'appointment'
-                ));
+                if ($destinationRoute !== null) {
+                    $requester->notify(new SystemNotification(
+                        title: 'Lesson Request Approved',
+                        message: 'Your lesson request for '
+                            . $appointment->course->name
+                            . ' has been approved. Your lesson is scheduled for '
+                            . $appointment->start_at->format('d M Y')
+                            . ' at '
+                            . $appointment->start_at->format('h:i A')
+                            . '.',
+                        url: route($destinationRoute, $appointment->id, false),
+                        type: 'appointment'
+                    ));
+                }
             }
         }
 

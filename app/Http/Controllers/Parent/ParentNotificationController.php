@@ -24,6 +24,7 @@ class ParentNotificationController extends Controller
         ));
     }
 
+    
     public function open($notificationId)
     {
         $notification = auth()->user()
@@ -42,17 +43,36 @@ class ParentNotificationController extends Controller
 
         $parsedUrl = parse_url($url);
 
-        if ($parsedUrl === false) {
-            return redirect()->route('parent.notifications');
+        if (
+            $parsedUrl === false ||
+            isset($parsedUrl['scheme']) ||
+            isset($parsedUrl['host']) ||
+            isset($parsedUrl['port']) ||
+            isset($parsedUrl['user']) ||
+            isset($parsedUrl['pass'])
+        ) {
+            return redirect()
+                ->route('parent.notifications')
+                ->with('error', 'The notification destination is invalid.');
         }
 
         $destination = $parsedUrl['path'] ?? '';
 
-        // Only allow internal parent portal destinations.
-        if (!preg_match(
-            '#^/parent/(appointments|programmes)(/\d+)?$#',
-            $destination
-        )) {
+        $allowedDestinations = [
+            '#^/parent/appointments(?:/\d+)?$#',
+            '#^/parent/programmes(?:/\d+)?$#',
+        ];
+
+        $allowed = false;
+
+        foreach ($allowedDestinations as $pattern) {
+            if (preg_match($pattern, $destination)) {
+                $allowed = true;
+                break;
+            }
+        }
+
+        if (!$allowed) {
             return redirect()
                 ->route('parent.notifications')
                 ->with('error', 'The notification destination is invalid.');
@@ -60,6 +80,7 @@ class ParentNotificationController extends Controller
 
         return redirect()->to($destination);
     }
+
 
     public function markAsRead($notificationId)
     {

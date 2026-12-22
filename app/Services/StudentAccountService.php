@@ -18,10 +18,11 @@ class StudentAccountService
      */
     public function createAccount(
         Student $student,
+        User $performedBy,
         ?string $email = null
     ): User {
 
-        return DB::transaction(function () use ($student, $email) {
+        return DB::transaction(function () use ($student, $performedBy, $email) {
 
             // Lock the student record to prevent duplicate account creation.
             $lockedStudent = Student::whereKey($student->id)
@@ -49,7 +50,67 @@ class StudentAccountService
                 ]);
             }
 
-            // Verify that valid student-account consent exists.
+            // Only managers and authorized parents may create student accounts.
+            $role = $performedBy->role?->name;
+
+            if (!in_array($role, ['manager', 'parent'], true)) {
+                throw ValidationException::withMessages([
+                    'manager' => 'You are not authorized to create student accounts.',
+                ]);
+            }
+
+            // Additional authorization for parent-assisted account creation.
+            if ($role === 'parent') {
+
+                // Retrieve the guardian record linked to the authenticated parent.
+                $guardian = $performedBy->guardian;
+
+                if (!$guardian) {
+                    throw ValidationException::withMessages([
+                        'guardian' => 'Your parent account is not linked to a guardian record.',
+                    ]);
+                }
+
+                // Only allow parents to create accounts for their own linked children.
+                $isLinkedStudent = $guardian->students()
+                    ->where('students.id', $lockedStudent->id)
+                    ->exists();
+
+                if (!$isLinkedStudent) {
+                    throw ValidationException::withMessages([
+                        'student' => 'You are not authorized to create an account for this student.',
+                    ]);
+                }
+
+                // Parent-assisted account creation is only available for minors.
+                if (\Carbon\Carbon::parse($lockedStudent->date_of_birth)->age >= 18) {
+                    throw ValidationException::withMessages([
+                        'student' => 'Parent-assisted account creation is only available for minors.',
+                    ]);
+                }
+
+                // Retrieve the latest student-account consent.
+                $latestConsent = $lockedStudent->consents()
+                    ->where('consent_type', 'student_account')
+                    ->orderByDesc('decided_at')
+                    ->orderByDesc('id')
+                    ->first();
+
+                // Require valid consent specifically from this guardian.
+                if (
+                    !$latestConsent ||
+                    $latestConsent->status !== 'granted' ||
+                    $latestConsent->withdrawn_at !== null ||
+                    (int) $latestConsent->guardian_id !== (int) $guardian->id ||
+                    $latestConsent->consented_by_type !== 'guardian'
+                ) {
+                    throw ValidationException::withMessages([
+                        'consent' => 'Valid student-account consent from this parent is required.',
+                    ]);
+                }
+            }
+
+            // Verify all student-account consent requirements.
             app(StudentConsentService::class)
                 ->assertStudentAccountConsent($lockedStudent);
 
@@ -111,11 +172,24 @@ class StudentAccountService
             // Link the new account to the existing student record.
             $lockedStudent->user()->associate($user);
 
-            $lockedStudent->account_status = 'pending';
+            
+    // Keep the account pending until initial password setup is completed.
+    $lockedStudent->account_status = 'pending';
 
-            $lockedStudent->save();
+    $lockedStudent->save();
 
-            return $user;
+    // Record who initiated and performed account creation.
+    $lockedStudent->accountHistories()->create([
+        'performed_by_user_id' => $performedBy->id,
+        'initiated_by_user_id' => $performedBy->id,
+        'action' => 'account_created',
+        'previous_status' => null,
+        'new_status' => 'pending',
+        'reason' => 'Student login account created by ' . $role . '.',
+    ]);
+
+    return $user;
+
         });
     }
 
@@ -195,6 +269,7 @@ class StudentAccountService
                 'email' => $email,
                 'password' => $data['password'],
                 'role_id' => $studentRole->id,
+                'email_verification_required' => true,
             ]);
 
             // Link the login account to the student.
@@ -223,8 +298,6 @@ class StudentAccountService
     }
 
 
-
-    
     public function suspendAccount(
         Student $student,
         string $reason,
@@ -243,6 +316,12 @@ class StudentAccountService
             if (!$lockedStudent->user_id || !$lockedStudent->user) {
                 throw ValidationException::withMessages([
                     'student' => 'This student does not have a login account.',
+                ]);
+            }
+
+            if ($performedBy->role?->name !== 'manager') {
+                throw ValidationException::withMessages([
+                    'manager' => 'Only a manager can suspend student accounts.',
                 ]);
             }
 
@@ -276,13 +355,14 @@ class StudentAccountService
     }
 
 
-
     /**
      * Reactivate an existing student login account.
      */
-    public function reactivateAccount(Student $student): Student
-    {
-        return DB::transaction(function () use ($student) {
+    public function reactivateAccount(
+        Student $student,
+        User $performedBy
+    ): Student {
+        return DB::transaction(function () use ($student, $performedBy) {
 
             $lockedStudent = Student::whereKey($student->id)
                 ->lockForUpdate()
@@ -297,6 +377,12 @@ class StudentAccountService
             if (!$lockedStudent->user) {
                 throw ValidationException::withMessages([
                     'student' => 'The linked student login account could not be found.',
+                ]);
+            }
+
+            if ($performedBy->role?->name !== 'manager') {
+                throw ValidationException::withMessages([
+                    'manager' => 'Only a manager can reactivate student accounts.',
                 ]);
             }
 
@@ -320,15 +406,15 @@ class StudentAccountService
 
             $lockedStudent->account_status = 'active';
             $lockedStudent->save();
-            
+
             $lockedStudent->accountHistories()->create([
-                'performed_by_user_id' => auth()->id(),
+                'performed_by_user_id' => $performedBy->id,
                 'action' => 'reactivated',
                 'previous_status' => $previousStatus,
                 'new_status' => 'active',
                 'reason' => 'Student account reactivated by manager.',
             ]);
-            
+
             return $lockedStudent;
         });
     }

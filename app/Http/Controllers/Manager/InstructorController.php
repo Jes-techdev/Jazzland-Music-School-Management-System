@@ -61,7 +61,10 @@ class InstructorController extends Controller
 
     public function show(Instructor $instructor)
     {
-        $instructor->load('instruments');
+        $instructor->load([
+            'instruments',
+            'accountHistories.performedBy',
+        ]);
 
         return view('manager.instructors.show', compact('instructor'));
     }
@@ -82,23 +85,117 @@ class InstructorController extends Controller
 
     public function update(Request $request, Instructor $instructor)
     {
+        $emailRules = [
+            $instructor->user_id ? 'required' : 'nullable',
+            'email',
+            'max:255',
+            \Illuminate\Validation\Rule::unique('users', 'email')
+                ->ignore($instructor->user_id),
+        ];
+
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => $emailRules,
             'phone' => ['nullable', 'string', 'max:30'],
             'bio' => ['nullable', 'string'],
             'hire_date' => ['nullable', 'date'],
             'status' => ['required', 'in:active,inactive'],
+            'status_change_reason' => ['nullable', 'string', 'max:1000'],
             'instruments' => ['nullable', 'array'],
-            'instruments.*' => ['integer', 'distinct', 'exists:instruments,id'],
+            'instruments.*' => [
+                'integer',
+                'distinct',
+                'exists:instruments,id',
+            ],
         ]);
 
-        $instrumentIds = $validated['instruments'] ?? [];
-        unset($validated['instruments']);
+        $validated['email'] = !empty($validated['email'])
+            ? strtolower(trim($validated['email']))
+            : null;
 
-        $instructor->update($validated);
-        $instructor->instruments()->sync($instrumentIds);
+        $instrumentIds = $validated['instruments'] ?? [];
+        $statusChangeReason = $validated['status_change_reason'] ?? null;
+
+        unset(
+            $validated['instruments'],
+            $validated['status_change_reason']
+        );
+
+        $verificationUser = null;
+
+        DB::transaction(function () use (
+            $validated,
+            $instrumentIds,
+            $statusChangeReason,
+            $instructor,
+            $request,
+            &$verificationUser
+        ) {
+
+            $instructor = Instructor::whereKey($instructor->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $previousStatus = $instructor->status;
+            $newStatus = $validated['status'];
+
+            if ($previousStatus !== $newStatus && blank($statusChangeReason)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status_change_reason' =>
+                        'Please provide a reason for changing the instructor status.',
+                ]);
+            }
+
+            $instructor->update($validated);
+
+            $instructor->instruments()->sync($instrumentIds);
+
+            if ($instructor->user_id) {
+
+                $user = \App\Models\User::whereKey($instructor->user_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($user) {
+
+                    $emailChanged = $user->email !== $validated['email'];
+
+                    $user->name = trim(
+                        $validated['first_name'] . ' ' .
+                        $validated['last_name']
+                    );
+
+                    $user->email = $validated['email'];
+
+                    if ($emailChanged) {
+                        $user->email_verified_at = null;
+                        $user->email_verification_required = true;
+
+                        $verificationUser = $user;
+                    }
+
+                    $user->save();
+                }
+            }
+
+            if ($previousStatus !== $newStatus) {
+                $instructor->accountHistories()->create([
+                    'performed_by_user_id' => $request->user()->id,
+                    'action' => $newStatus === 'inactive'
+                        ? 'deactivated'
+                        : 'reactivated',
+                    'previous_status' => $previousStatus,
+                    'new_status' => $newStatus,
+                    'reason' => trim($statusChangeReason),
+                ]);
+            }
+        });
+
+        // Send verification email only after the transaction succeeds.
+        if ($verificationUser) {
+            $verificationUser->sendEmailVerificationNotification();
+        }
 
         return redirect()
             ->route('manager.instructors.index')
@@ -146,6 +243,7 @@ class InstructorController extends Controller
                 'email' => $lockedInstructor->email,
                 'password' => Str::random(40),
                 'role_id' => $role->id,
+                'email_verification_required' => true,
             ]);
 
             // Link the new account to the instructor profile.

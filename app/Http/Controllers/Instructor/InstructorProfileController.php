@@ -55,28 +55,55 @@ class InstructorProfileController extends Controller
                 'required',
                 'email',
                 'max:255',
-                Rule::unique('users', 'email')->ignore($user->id),
+                \Illuminate\Validation\Rule::unique('users', 'email')
+                    ->ignore($user->id),
             ],
             'phone' => ['nullable', 'string', 'max:30'],
             'bio' => ['nullable', 'string', 'max:3000'],
         ]);
 
-        DB::transaction(function () use ($user, $instructor, $validated) {
+        $validated['email'] = strtolower(trim($validated['email']));
+
+        $emailChanged = $user->email !== $validated['email'];
+
+        DB::transaction(function () use (
+            $user,
+            $instructor,
+            $validated,
+            $emailChanged
+        ) {
 
             $instructor->update($validated);
 
-            $user->update([
-                'name' => $validated['first_name'] . ' ' . $validated['last_name'],
-                'email' => $validated['email'],
-            ]);
+            $user->name = trim(
+                $validated['first_name'] . ' ' .
+                $validated['last_name']
+            );
 
+            $user->email = $validated['email'];
+
+            if ($emailChanged) {
+                $user->email_verified_at = null;
+                $user->email_verification_required = true;
+            }
+
+            $user->save();
         });
+
+        // Send verification email after the database transaction succeeds.
+        if ($emailChanged) {
+            $user->sendEmailVerificationNotification();
+        }
 
         return redirect()
             ->route('instructor.profile')
-            ->with('success', 'Your profile has been updated successfully.');
+            ->with(
+                'success',
+                $emailChanged
+                    ? 'Your profile has been updated. Please verify your new email address.'
+                    : 'Your profile has been updated successfully.'
+            );
     }
-
 
     public function updatePassword(Request $request)
     {
@@ -87,6 +114,7 @@ class InstructorProfileController extends Controller
             'password' => [
                 'required',
                 'confirmed',
+                'different:current_password',
                 Password::min(8),
             ],
         ]);
@@ -95,10 +123,11 @@ class InstructorProfileController extends Controller
             'password' => $validated['password'],
         ]);
 
+        $request->session()->regenerate();
+
         return back()->with(
             'password_success',
             'Your password has been changed successfully.'
         );
     }
-
 }

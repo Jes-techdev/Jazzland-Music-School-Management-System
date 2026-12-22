@@ -46,4 +46,12 @@ class Instructor extends Model
     {
         return $this->hasMany(ProgrammeSession::class);
     }
+
+
+    public function accountHistories(): HasMany
+    {
+        return $this->hasMany(InstructorAccountHistory::class)
+            ->latest();
+    }
+
 }

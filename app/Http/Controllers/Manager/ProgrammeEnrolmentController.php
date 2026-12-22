@@ -198,10 +198,12 @@ class ProgrammeEnrolmentController extends Controller
         });
 
         // Notify the primary guardian after the transaction succeeds.
+        // Notify the submitting parent and primary guardian after the transaction succeeds.
         if ($shouldNotifyParent) {
             $enrolment->refresh();
 
             $enrolment->loadMissing([
+                'requester',
                 'student.guardians.user',
                 'programme',
             ]);
@@ -212,12 +214,17 @@ class ProgrammeEnrolmentController extends Controller
                 ?? $enrolment->programme->name
                 ?? 'the programme';
 
-            $primaryGuardian = $student?->guardians
-                ->first(fn ($guardian) => (bool) $guardian->pivot->is_primary);
+            if ($student) {
+                $primaryGuardian = $student->guardians
+                    ->first(fn ($guardian) => (bool) $guardian->pivot->is_primary);
 
-            $parent = $primaryGuardian?->user;
+                $recipients = collect([
+                    $enrolment->requester,
+                    $primaryGuardian?->user,
+                ])
+                    ->filter()
+                    ->unique('id');
 
-            if ($parent && $student) {
                 if ($validated['status'] === 'confirmed') {
                     $message = 'The enrolment request for '
                         . $student->first_name . ' ' . $student->last_name
@@ -237,12 +244,14 @@ class ProgrammeEnrolmentController extends Controller
                         . ' has been cancelled.';
                 }
 
-                $parent->notify(new SystemNotification(
-                    title: $parentNotificationTitle,
-                    message: $message,
-                    url: route('parent.programmes.index', [], false),
-                    type: 'programme'
-                ));
+                foreach ($recipients as $recipient) {
+                    $recipient->notify(new SystemNotification(
+                        title: $parentNotificationTitle,
+                        message: $message,
+                        url: route('parent.programmes.index', [], false),
+                        type: 'programme'
+                    ));
+                }
             }
         }
 

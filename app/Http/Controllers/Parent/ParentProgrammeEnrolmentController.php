@@ -132,6 +132,7 @@ class ParentProgrammeEnrolmentController extends Controller
                 }
 
                 $enrolment->update([
+                    'requested_by_user_id' => auth()->id(),
                     'status' => 'pending',
                     'enrolled_at' => now(),
                     'notes' => $data['notes'] ?? null,
@@ -143,6 +144,7 @@ class ParentProgrammeEnrolmentController extends Controller
             return ProgrammeEnrolment::create([
                 'programme_id' => $lockedProgramme->id,
                 'student_id' => $data['student_id'],
+                'requested_by_user_id' => auth()->id(),
                 'status' => 'pending',
                 'enrolled_at' => now(),
                 'notes' => $data['notes'] ?? null,

@@ -46,6 +46,7 @@ class StudentAppointmentController extends Controller
         return $student;
     }
 
+    
     public function index()
     {
         $student = $this->student();
@@ -55,7 +56,6 @@ class StudentAppointmentController extends Controller
             'students',
             'instructors',
         ])
-            ->where('requested_by', auth()->id())
             ->whereHas('students', function ($query) use ($student) {
                 $query->where('students.id', $student->id);
             })
@@ -64,6 +64,7 @@ class StudentAppointmentController extends Controller
 
         return view('student.appointments.index', compact('appointments'));
     }
+
 
     public function create(Request $request)
     {
@@ -269,7 +270,6 @@ class StudentAppointmentController extends Controller
                 $query->with('user')->latest();
             },
         ])
-            ->where('requested_by', auth()->id())
             ->whereHas('students', function ($query) use ($student) {
                 $query->where('students.id', $student->id);
             })

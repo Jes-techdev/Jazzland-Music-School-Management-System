@@ -30,6 +30,10 @@ class ManagerNotificationController extends Controller
     /**
      * Open a notification and mark it as read.
      */
+    
+    /**
+     * Open a notification and mark it as read.
+     */
     public function open(string $notificationId)
     {
         $notification = auth()->user()
@@ -43,19 +47,42 @@ class ManagerNotificationController extends Controller
 
         $url = $notification->data['url'] ?? null;
 
-        // Only allow links to approved internal manager pages.
-        if (
-            is_string($url) &&
-            preg_match(
-                '#^/manager/(appointments|programmes|students|instructors)(/\d+)?$#',
-                $url
-            )
-        ) {
-            return redirect($url);
+        if (!is_string($url) || trim($url) === '') {
+            return redirect()
+                ->route('manager.notifications')
+                ->with('error', 'This notification has no valid destination.');
         }
 
-        return redirect()->route('manager.notifications');
+        $parsedUrl = parse_url($url);
+
+        if (
+            $parsedUrl === false ||
+            isset($parsedUrl['scheme']) ||
+            isset($parsedUrl['host']) ||
+            isset($parsedUrl['port']) ||
+            isset($parsedUrl['user']) ||
+            isset($parsedUrl['pass'])
+        ) {
+            return redirect()
+                ->route('manager.notifications')
+                ->with('error', 'The notification destination is invalid.');
+        }
+
+        $destination = $parsedUrl['path'] ?? '';
+
+        // Only allow approved internal manager pages.
+        if (!preg_match(
+            '#^/manager/(appointments|programmes|students|instructors)(/\d+)?$#',
+            $destination
+        )) {
+            return redirect()
+                ->route('manager.notifications')
+                ->with('error', 'This notification destination is not permitted.');
+        }
+
+        return redirect()->to($destination);
     }
+
 
     /**
      * Mark one notification as read.

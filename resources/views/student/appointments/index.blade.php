@@ -7,9 +7,9 @@
 
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h2>My Lesson Requests</h2>
+            <h2>My Appointments</h2>
             <p class="text-muted mb-0">
-                View and manage your lesson booking requests.
+                View and manage your lesson appointments.
             </p>
         </div>
 

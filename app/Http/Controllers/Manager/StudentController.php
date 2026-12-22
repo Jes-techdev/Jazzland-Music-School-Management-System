@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Mail;
 // use Illuminate\Support\Facades\Hash;
-// use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\ValidationException;
 
 use App\Http\Controllers\Controller;
 use App\Models\Student;
@@ -216,6 +216,7 @@ class StudentController extends Controller
         // Create the student login account.
         $user = $accountService->createAccount(
             $student,
+            $request->user(),
             $validated['email'] ?? null
         );
 
@@ -369,8 +370,11 @@ class StudentController extends Controller
         Student $student,
         StudentAccountService $accountService
     ) {
-        $accountService->reactivateAccount($student);
-    
+        $accountService->reactivateAccount(
+            $student,
+            auth()->user()
+        );
+
         return redirect()
             ->route('manager.students.show', $student)
             ->with('success', 'Student account reactivated successfully.');

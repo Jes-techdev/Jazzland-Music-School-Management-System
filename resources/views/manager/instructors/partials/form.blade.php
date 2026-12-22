@@ -53,6 +53,28 @@
         </select>
     </div>
 
+
+    <div class="col-12">
+        <label class="form-label">Reason for Status Change</label>
+
+        <textarea
+            name="status_change_reason"
+            class="form-control"
+            rows="2"
+            maxlength="1000"
+            placeholder="Explain why the instructor's status is changing..."
+        >{{ old('status_change_reason') }}</textarea>
+
+        <small class="text-muted">
+            Required when changing the instructor's status.
+        </small>
+
+        @error('status_change_reason')
+            <div class="text-danger small">{{ $message }}</div>
+        @enderror
+    </div>
+
+
     <div class="col-12">
         <label class="form-label">Biography / Notes</label>
         <textarea name="bio" class="form-control" rows="3">{{ old('bio', $instructor->bio ?? '') }}</textarea>

@@ -172,9 +172,15 @@ class StudentAccountActivationController extends Controller
                 ) {
                     abort(403, 'This adult registration cannot be verified.');
                 }
-
+            
                 // Preserve the password chosen during registration.
-                $lockedStudent->user->email_verified_at = now();
+                // Mark the email as verified through Laravel's verification mechanism.
+                if (!$lockedStudent->user->hasVerifiedEmail()) {
+                    $lockedStudent->user->markEmailAsVerified();
+                }
+            
+                $lockedStudent->user->email_verification_required = false;
+            
             } else {
                 // Existing manager-created account password setup.
                 $lockedStudent->user->password = Hash::make(
@@ -182,14 +188,45 @@ class StudentAccountActivationController extends Controller
                 );
 
                 if ($activationMethod === 'email') {
-                    $lockedStudent->user->email_verified_at = now();
+                    if (!$lockedStudent->user->hasVerifiedEmail()) {
+                        $lockedStudent->user->markEmailAsVerified();
+                    }
+                
+                    $lockedStudent->user->email_verification_required = false;
                 }
             }
 
             $lockedStudent->user->save();
 
+            $previousStatus = $lockedStudent->account_status;
+
             $lockedStudent->account_status = 'active';
             $lockedStudent->save();
+
+            
+            // Retrieve the original account creator.
+            $creationHistory = $lockedStudent->accountHistories()
+            ->where('action', 'account_created')
+            ->latest('id')
+            ->first();
+
+            // Preserve the original initiator in the activation history.
+            $lockedStudent->accountHistories()->create([
+            'performed_by_user_id' => $flow === 'adult-registration'
+                ? null
+                : auth()->id(),
+
+            'initiated_by_user_id' => $creationHistory?->initiated_by_user_id,
+
+            'action' => 'activated',
+            'previous_status' => $previousStatus,
+            'new_status' => 'active',
+
+            'reason' => $flow === 'adult-registration'
+                ? 'Adult student activated account through email verification.'
+                : 'Student account activated through password setup.',
+            ]);
+
         });
 
         return redirect()

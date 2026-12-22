@@ -175,6 +175,7 @@ class ParentPortalController extends Controller
         // Create the account using the shared account service.
         $user = $accountService->createAccount(
             $student,
+            $request->user(),
             $validated['email'] ?? null
         );
     
@@ -479,17 +480,36 @@ class ParentPortalController extends Controller
             ->with('success', 'Child information updated successfully.');
     }
 
+    
     public function updatePassword(Request $request)
     {
         $data = $request->validate([
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'current_password' => [
+                'required',
+                'current_password',
+            ],
+            'password' => [
+                'required',
+                'string',
+                'min:8',
+                'confirmed',
+                'different:current_password',
+            ],
         ]);
 
-        auth()->user()->update([
-            'password' => $data['password'],
-        ]);
+        $user = $request->user();
 
-        return back()->with('password_success', 'Your password has been changed successfully.');
+        // The User model's hashed cast hashes the new password.
+        $user->password = $data['password'];
+        $user->save();
+
+        // Regenerate the current session after the password change.
+        $request->session()->regenerate();
+
+        return back()->with(
+            'password_success',
+            'Your password has been changed successfully.'
+        );
     }
+
 }

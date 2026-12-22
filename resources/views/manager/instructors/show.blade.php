@@ -73,6 +73,66 @@
     @endforelse
 </div>
 
+
+<div class="content-card mb-4">
+    <h5 class="fw-bold mb-3">
+        <i class="bi bi-clock-history"></i>
+        Account Status History
+    </h5>
+
+    @forelse($instructor->accountHistories as $history)
+
+        <div class="border rounded p-3 mb-3">
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <strong>
+                    {{ ucfirst($history->action) }}
+                </strong>
+
+                <small class="text-muted">
+                    {{ $history->created_at->format('d M Y, h:i A') }}
+                </small>
+            </div>
+
+            <p class="mb-1">
+                <strong>Previous Status:</strong>
+                {{ ucfirst($history->previous_status ?? '—') }}
+            </p>
+
+            <p class="mb-1">
+                <strong>New Status:</strong>
+
+                @if($history->new_status === 'active')
+                    <span class="badge bg-success">Active</span>
+                @else
+                    <span class="badge bg-secondary">
+                        {{ ucfirst($history->new_status) }}
+                    </span>
+                @endif
+            </p>
+
+            <p class="mb-1">
+                <strong>Performed By:</strong>
+                {{ $history->performedBy->name ?? 'Unknown Manager' }}
+            </p>
+
+            <p class="mb-0">
+                <strong>Reason:</strong>
+                {{ $history->reason ?? 'No reason provided.' }}
+            </p>
+
+        </div>
+
+    @empty
+
+        <p class="text-muted mb-0">
+            No account status changes have been recorded for this instructor.
+        </p>
+
+    @endforelse
+</div>
+
+
 <div class="content-card">
     <h5 class="fw-bold mb-3">Login Account</h5>
 
