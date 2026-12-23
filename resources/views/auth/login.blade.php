@@ -71,6 +71,13 @@
                     >
                 </div>
 
+                <div class="text-end mb-3">
+                    <a href="{{ route('password.request') }}"
+                    class="text-decoration-none small">
+                        Forgot your password?
+                    </a>
+                </div>
+
                 <div class="mb-3 form-check">
                     <input
                         type="checkbox"
