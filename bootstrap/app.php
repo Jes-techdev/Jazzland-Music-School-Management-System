@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureInstructorEmailIsVerified;
 use App\Http\Middleware\EnsureStudentAccountIsActive;
 use App\Http\Middleware\EnsureInstructorAccountIsActive;
+use Illuminate\Http\Request;
 
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -16,6 +17,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+
+        // Trust Railway's reverse proxy headers.
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_FOR |
+                    Request::HEADER_X_FORWARDED_HOST |
+                    Request::HEADER_X_FORWARDED_PORT |
+                    Request::HEADER_X_FORWARDED_PROTO
+        );
+    
+        // Existing middleware aliases.
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
             'student.active' => EnsureStudentAccountIsActive::class,
